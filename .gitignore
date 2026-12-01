@@ -4,6 +4,7 @@ node_modules.*
 .next.*
 out
 .env*
+!.env.example
 .vercel
 *.log
 *.tsbuildinfo
