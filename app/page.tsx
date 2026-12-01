@@ -1,9 +1,10 @@
 "use client";
 import {useEffect,useMemo,useState} from "react";
-import {ArrowLeft,ArrowRight,ArrowUpRight,Bell,Boxes,CalendarDays,ChartNoAxesCombined,Check,ChevronDown,ChevronRight,CircleDollarSign,Clock3,CreditCard,Download,Eye,FileSpreadsheet,Filter,Gem,HandCoins,Handshake,ImageIcon,Menu,Minus,MoreHorizontal,Plus,RotateCcw,Search,ShieldCheck,ShoppingBag,Trash2,TrendingUp,Truck,UploadCloud,X} from "lucide-react";
-type View="catalog"|"dashboard"|"inventory"|"suppliers"; type Role="retail"|"wholesale";
+import {ArrowLeft,ArrowRight,ArrowUpRight,Bell,Boxes,CalendarDays,ChartNoAxesCombined,Check,ChevronDown,ChevronRight,CircleDollarSign,Clock3,CreditCard,Download,Eye,FileSpreadsheet,Filter,Gem,HandCoins,Handshake,ImageIcon,Menu,Minus,MoreHorizontal,Plus,RotateCcw,Search,ShieldCheck,ShoppingBag,Trash2,TrendingUp,Truck,UploadCloud,Users,X} from "lucide-react";
+import Clients from "./components/Clients";
+type View="catalog"|"dashboard"|"clients"|"inventory"|"suppliers"; type Role="retail"|"wholesale";
 type Product={id:number;name:string;subtitle:string;category:string;retail:number;wholesale:number;cost:number;stock:number;image:string;sku:string;description:string;details:readonly string[];featured?:boolean;beads?:boolean};
-const VIEW_TITLES:Record<View,string>={catalog:"Catálogo",dashboard:"Inteligencia",inventory:"Inventario",suppliers:"Proveedores"};
+const VIEW_TITLES:Record<View,string>={catalog:"Catálogo",dashboard:"Inteligencia",clients:"Clientes",inventory:"Inventario",suppliers:"Proveedores"};
 const money=(v:number)=>new Intl.NumberFormat("es-CO",{style:"currency",currency:"COP",maximumFractionDigits:0}).format(v);
 const products:Product[]=[
 {id:1,name:"Aretes Aura",subtitle:"Argollas clásicas",category:"Aretes",retail:89000,wholesale:59000,cost:38000,stock:2,image:"/products/aretes-aura.png",sku:"ARR-0241",description:"Argollas livianas con cierre italiano y acabado espejo. Una pieza versátil para usar todos los días.",details:["Oro laminado 18k","Diámetro 22 mm","Hipoalergénicos","Garantía de 6 meses"],featured:true},
@@ -31,7 +32,7 @@ export default function Home(){
  return <main><Header view={view} navigate={navigate} mobileNav={mobileNav} setMobileNav={setMobileNav}/>
  <div className="view-stage" key={view}>
   {view==="catalog"&&<Catalog role={role} setRole={setRole} cart={cart} total={total} setQty={setQty} unitPrice={unitPrice} setSelected={setSelected}/>}
-  {view==="dashboard"&&<Dashboard/>}{view==="inventory"&&<Inventory/>}{view==="suppliers"&&<SuppliersV2/>}
+  {view==="dashboard"&&<Dashboard/>}{view==="clients"&&<Clients/>}{view==="inventory"&&<Inventory/>}{view==="suppliers"&&<SuppliersV2/>}
  </div>
  {view==="catalog"&&<button type="button" className={`cart-dock ${items?"visible":""}`} onClick={()=>setCartOpen(true)}><span><ShoppingBag/><i>{items}</i></span><div><small>Pedido en curso</small><b>{money(total)}</b></div><span>Ver carrito <ArrowRight/></span></button>}
  {selected&&<ProductDetail product={selected} role={role} qty={cart[selected.id]||0} onClose={()=>setSelected(null)} onQty={q=>setQty(selected,q)} onCart={()=>{setSelected(null);setCartOpen(true)}}/>}
@@ -47,6 +48,7 @@ function Header({view,navigate,mobileNav,setMobileNav}:{view:View,navigate:(v:Vi
   <nav className={mobileNav?"open":""} aria-label="Navegación principal">
    <button type="button" className={view==="catalog"?"active":""} onClick={()=>navigate("catalog")}><Gem strokeWidth={1.7}/><span>Catálogo</span></button>
    <button type="button" className={view==="dashboard"?"active":""} onClick={()=>navigate("dashboard")}><ChartNoAxesCombined strokeWidth={1.7}/><span>Inteligencia</span></button>
+   <button type="button" className={view==="clients"?"active":""} onClick={()=>navigate("clients")}><Users strokeWidth={1.7}/><span>Clientes</span></button>
    <button type="button" className={view==="inventory"?"active":""} onClick={()=>navigate("inventory")}><Boxes strokeWidth={1.7}/><span>Inventario</span></button>
    <button type="button" className={view==="suppliers"?"active":""} onClick={()=>navigate("suppliers")}><Handshake strokeWidth={1.7}/><span>Proveedores</span></button>
   </nav>

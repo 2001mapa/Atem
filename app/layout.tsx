@@ -10,6 +10,7 @@ import "./bead-detail.css";
 import "./atem-splash.css";
 import "./brand-logo.css";
 import "./mobile-app.css";
+import "./clients.css";
 import AtemSplash from "./components/AtemSplash";
 
 const productionHost = process.env.VERCEL_PROJECT_PRODUCTION_URL;
