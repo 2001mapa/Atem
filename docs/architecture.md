@@ -119,3 +119,10 @@ Nunca se presentará “dinero libre” sin mostrar el desglose que lo produce.
 9. Conectar métricas reales.
 10. Añadir proveedores, costeo de pulseras y cotizador.
 
+## Permisos de API
+
+Después del esquema y las funciones RPC se debe ejecutar `202612020003_api_grants.sql`.
+La migración concede acceso completo únicamente a `service_role`, que permanece en el
+backend, y limita al rol `authenticated` a consultar `profiles` para resolver su rol y
+organización. No se conceden permisos directos de tablas a `anon`.
+
