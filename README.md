@@ -17,7 +17,17 @@ Abre `http://localhost:3000`.
 2. En **Inteligencia**, muestra la tendencia de ventas, rentabilidad por canal, ganancia libre y capital inmovilizado.
 3. En **Proveedores**, revisa cupo y movimientos, registra un abono de $500.000 y observa la actualización inmediata del saldo.
 
-Los datos son simulados y viven en memoria; al recargar se restablecen.
+La interfaz entregada usa datos simulados mientras se conecta la primera versión funcional. El modelo PostgreSQL y la migración inicial viven en `supabase/`; las decisiones de dominio están documentadas en `docs/architecture.md`.
+
+## Base de datos
+
+La aplicación está preparada para Supabase (PostgreSQL, Auth y Storage).
+
+1. Copia `.env.example` a `.env.local` y completa las credenciales.
+2. Ejecuta `supabase/migrations/202612020001_initial_schema.sql` en un proyecto nuevo.
+3. Ejecuta `supabase/seed.sql` para cargar ATEM, cuentas, categorías y productos de demostración.
+
+No expongas `SUPABASE_SERVICE_ROLE_KEY` en componentes cliente ni la configures con el prefijo `NEXT_PUBLIC_`.
 
 ## Diseño
 
