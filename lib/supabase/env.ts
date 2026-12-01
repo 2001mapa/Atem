@@ -11,5 +11,8 @@ export function publicSupabaseEnv() {
 }
 
 export function serviceRoleKey() {
+  if (typeof window !== "undefined") {
+    throw new Error("SUPABASE_SERVICE_ROLE_KEY no puede usarse en el cliente");
+  }
   return required("SUPABASE_SERVICE_ROLE_KEY", process.env.SUPABASE_SERVICE_ROLE_KEY);
 }

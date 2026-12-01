@@ -31,11 +31,43 @@ La estructura incluye `organization_id` desde el comienzo para permitir que ATEM
 ## Flujo de invitación
 
 1. El administrador crea una invitación y elige `retail` o `wholesale`.
-2. El backend genera un token aleatorio, guarda su SHA-256 y devuelve el enlace una sola vez.
+2. El backend genera un token aleatorio, guarda su HMAC-SHA256 (con `INVITATION_TOKEN_SECRET`) y devuelve el enlace una sola vez.
 3. Al abrirlo, el backend valida estado, vencimiento y cantidad de usos.
 4. Se crea o vincula el cliente y se genera una sesión de portal.
 5. La sesión conserva el canal autorizado. La interfaz no presenta un selector de rol.
-6. Revocar una invitación invalida nuevos usos; revocar una sesión corta también el acceso existente.
+6. Revocar una invitación mediante `revoke_customer_invitation` invalida nuevos usos y corta atómicamente todas las sesiones activas asociadas.
+
+## Aprovisionamiento inicial y rotación de secretos
+
+### Aprovisionamiento del propietario (`bootstrap_owner`)
+
+Dado que el UUID de la organización de demostración aparece en `supabase/seed.sql`, `bootstrap_owner(p_organization_id, p_user_id)` está restringida exclusivamente a `service_role` (revocada para `public`, `anon` y `authenticated`).
+
+Procedimiento para asignar el primer `owner`:
+
+1. Crear el usuario administrador en Supabase Auth y copiar su `id` (UUID).
+2. Ejecutar las migraciones `202612020001_initial_schema.sql` y `202612020002_invitation_rpcs.sql`.
+3. Desde el SQL Editor de Supabase o un script de servidor autenticado con `service_role`, ejecutar:
+
+```sql
+select * from public.bootstrap_owner(
+  '<ORGANIZATION_UUID>'::uuid,
+  '<AUTH_USER_UUID>'::uuid
+);
+```
+
+La función valida que el usuario exista en `auth.users`, bloquea la organización con `FOR UPDATE`, verifica que la organización no tenga perfiles previos ni el usuario tenga ya un perfil, e inserta el rol `owner` fijo (nunca parametrizable).
+
+### Rotación de `INVITATION_TOKEN_SECRET`
+
+`INVITATION_TOKEN_SECRET` se utiliza como clave HMAC-SHA256 para calcular los hashes almacenados de invitaciones y sesiones de portal.
+
+**Advertencia operativa:** cambiar `INVITATION_TOKEN_SECRET` invalida de inmediato:
+
+- Todas las invitaciones pendientes (`customer_invitations`).
+- Todas las sesiones activas del portal (`customer_portal_sessions`).
+
+Antes de rotar este secreto en producción, planifica el reenvío de invitaciones activas a los clientes.
 
 ## Flujo de pedido
 

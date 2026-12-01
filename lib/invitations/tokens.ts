@@ -1,12 +1,24 @@
 import "server-only";
-import { createHash, randomBytes } from "node:crypto";
+import { createHmac, randomBytes } from "node:crypto";
+
+function tokenSecret() {
+  const secret = process.env.INVITATION_TOKEN_SECRET;
+  if (!secret || secret.trim().length < 16) {
+    throw new Error("Falta la variable de entorno INVITATION_TOKEN_SECRET (mínimo 16 caracteres)");
+  }
+  return secret;
+}
 
 export function createInvitationToken() {
   return randomBytes(32).toString("base64url");
 }
 
 export function hashInvitationToken(token: string) {
-  return createHash("sha256").update(token, "utf8").digest("hex");
+  return createHmac("sha256", tokenSecret()).update(token, "utf8").digest("hex");
+}
+
+export function isValidTokenFormat(token: string) {
+  return /^[A-Za-z0-9_-]{32,128}$/.test(token);
 }
 
 export function invitationUrl(token: string) {
