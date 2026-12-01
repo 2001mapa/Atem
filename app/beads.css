@@ -1,0 +1,81 @@
+/* Tarjeta técnica de insumos: rango a la izquierda, precio unitario a la derecha. */
+.tier-pricing {
+  border-top: 1px solid var(--line);
+  padding-top: 14px;
+}
+
+.tier-pricing > span {
+  display: block;
+  color: var(--secondary);
+  font-size: 12px;
+  margin-bottom: 8px;
+}
+
+.tier-pricing > div {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  margin: 0;
+}
+
+.tier-pricing > div button {
+  width: 100%;
+  height: 32px;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+  background: transparent;
+  padding: 0 4px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 0;
+  color: var(--secondary);
+  transition: background 160ms var(--ease), color 160ms var(--ease);
+}
+
+.tier-pricing > div button::before,
+.tier-pricing > div button::after {
+  font-size: 12px;
+}
+
+.tier-pricing > div button:nth-child(1)::before { content: "2–49 und"; }
+.tier-pricing > div button:nth-child(2)::before { content: "50–199 und"; }
+.tier-pricing > div button:nth-child(3)::before { content: "200–999 und"; }
+.tier-pricing > div button:nth-child(4)::before { content: "1.000+ und"; }
+.tier-pricing > div button:nth-child(1)::after { content: "$ 1.200"; }
+.tier-pricing > div button:nth-child(2)::after { content: "$ 780"; }
+.tier-pricing > div button:nth-child(3)::after { content: "$ 700"; }
+.tier-pricing > div button:nth-child(4)::after { content: "$ 600"; }
+
+body:has(.role-panel button:nth-child(2).on) .tier-pricing > div button:nth-child(1)::after {
+  content: "$ 850";
+}
+
+.tier-pricing > div button:hover {
+  background: var(--raised);
+}
+
+.tier-pricing > div button.on {
+  background: #eee5d3;
+  color: var(--gold-dark);
+  font-weight: 500;
+}
+
+.tier-pricing > small {
+  display: block;
+  margin-top: 10px;
+  color: var(--gold-dark);
+  font-size: 11px;
+}
+
+@media(max-width:640px) {
+  .tier-pricing > div button {
+    height: 38px;
+  }
+
+  .tier-pricing > div button::before,
+  .tier-pricing > div button::after {
+    font-size: 13px;
+  }
+}

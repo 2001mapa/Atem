@@ -1,0 +1,26 @@
+.cart-item-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.remove-item {
+  height: 32px;
+  border: 0;
+  background: none;
+  color: var(--red);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 7px;
+  font-size: 12px;
+  border-radius: 6px;
+}
+
+.remove-item svg {
+  width: 14px;
+}
+
+.remove-item:hover {
+  background: #f5e2de;
+}
