@@ -78,5 +78,9 @@ export async function POST(request: Request) {
   }).select("id, channel, status, recipient_name, recipient_phone, recipient_email, expires_at, created_at").single();
 
   if (insertError) return NextResponse.json({ error: "INVITATION_CREATE_FAILED" }, { status: 500 });
-  return NextResponse.json({ invitation: data, url: invitationUrl(rawToken) }, { status: 201 });
+  const requestOrigin = new URL(request.url).origin;
+  return NextResponse.json(
+    { invitation: data, url: invitationUrl(rawToken, requestOrigin) },
+    { status: 201 }
+  );
 }

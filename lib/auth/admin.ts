@@ -1,14 +1,17 @@
 import "server-only";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 
+export type AdminRole = "owner" | "admin" | "operator" | "viewer";
+
 export type AdminIdentity = {
   userId: string;
   profileId: string;
   organizationId: string;
-  role: "owner" | "admin" | "operator" | "viewer";
+  role: AdminRole;
+  fullName: string;
 };
 
-export async function requireAdmin(allowed: AdminIdentity["role"][] = ["owner", "admin"]) {
+export async function requireAdmin(allowed: AdminRole[] = ["owner", "admin"]) {
   let supabase;
   try {
     supabase = await createServerSupabaseClient();
@@ -21,11 +24,11 @@ export async function requireAdmin(allowed: AdminIdentity["role"][] = ["owner", 
 
   const { data: profile, error: profileError } = await supabase
     .from("profiles")
-    .select("id, organization_id, role, active")
+    .select("id, organization_id, role, full_name, active")
     .eq("id", user.id)
     .single();
 
-  if (profileError || !profile?.active || !allowed.includes(profile.role as AdminIdentity["role"])) {
+  if (profileError || !profile?.active || !allowed.includes(profile.role as AdminRole)) {
     return { identity: null, error: "FORBIDDEN" } as const;
   }
 
@@ -34,7 +37,8 @@ export async function requireAdmin(allowed: AdminIdentity["role"][] = ["owner", 
       userId: user.id,
       profileId: profile.id,
       organizationId: profile.organization_id,
-      role: profile.role as AdminIdentity["role"],
+      role: profile.role as AdminRole,
+      fullName: profile.full_name,
     },
     error: null,
   } as const;

@@ -21,7 +21,11 @@ export function isValidTokenFormat(token: string) {
   return /^[A-Za-z0-9_-]{32,128}$/.test(token);
 }
 
-export function invitationUrl(token: string) {
+export function invitationUrl(token: string, requestOrigin?: string) {
+  if (requestOrigin) {
+    return new URL(`/invitacion/${token}`, requestOrigin).toString();
+  }
+
   const configured = process.env.NEXT_PUBLIC_SITE_URL;
   const vercelHost = process.env.VERCEL_PROJECT_PRODUCTION_URL;
   const baseUrl = configured ?? (vercelHost ? `https://${vercelHost}` : "http://localhost:3000");
