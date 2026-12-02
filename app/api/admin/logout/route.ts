@@ -4,10 +4,12 @@ import { createServerSupabaseClient } from "@/lib/supabase/server";
 export async function POST() {
   try {
     const supabase = await createServerSupabaseClient();
-    await supabase.auth.signOut();
+    const { error } = await supabase.auth.signOut();
+    if (error) {
+      return NextResponse.json({ ok: false, code: "LOGOUT_FAILED" }, { status: 500 });
+    }
+    return NextResponse.json({ ok: true });
   } catch {
-    // Si Supabase no está configurado, responde limpiamente sin filtrar errores internos.
+    return NextResponse.json({ ok: false, code: "LOGOUT_FAILED" }, { status: 500 });
   }
-
-  return NextResponse.json({ ok: true });
 }

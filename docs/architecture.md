@@ -28,6 +28,27 @@ La estructura incluye `organization_id` desde el comienzo para permitir que ATEM
 8. Todo ingreso, egreso, transferencia o ajuste debe dejar un movimiento financiero trazable.
 9. No se borran movimientos financieros ni de inventario confirmados; se corrigen mediante reversos.
 
+## Separación de accesos
+
+ATEM separa estrictamente tres planos de acceso con mecanismos de sesión independientes:
+
+1. **Público (sin sesión)**
+   - `/` — página institucional de marca ATEM Oro Laminado (sin productos, precios, métricas ni módulos administrativos).
+   - `/invitacion/[token]` — activación de invitaciones privadas enviadas por ATEM.
+2. **Cliente privado (cookie de portal `atem_portal_session`)**
+   - `/catalogo` — catálogo privado y carrito con reserva temporal de inventario.
+   - Autenticado exclusivamente mediante cookie `httpOnly` respaldada por `customer_portal_sessions` (HMAC-SHA256) y `getPortalSession()`.
+   - Nunca usa Supabase Auth administrativo ni permite cambiar de canal (`retail` / `wholesale`).
+   - Sin sesión válida redirige a `/`.
+3. **Administración protegida (Supabase Auth + tabla `profiles`)**
+   - `/admin/login` — acceso administrativo (sin registro público).
+   - `/admin` → redirige a `/admin/inteligencia`.
+   - `/admin/inteligencia`, `/admin/clientes`, `/admin/inventario`, `/admin/proveedores`.
+   - Protegido en doble capa: `middleware.ts` (matcher limitado a `/admin/:path*` y `/api/admin/:path*` con `getUser()`) y `app/admin/(panel)/layout.tsx` (`force-dynamic` + `requireAdmin()`).
+   - Todas las rutas `/admin/*` publican `robots: noindex, nofollow`.
+
+Una sesión de cliente (`/catalogo`) nunca concede acceso administrativo, y una sesión administrativa (`/admin/*`) nunca concede acceso automático al catálogo privado del cliente.
+
 ## Flujo de invitación
 
 1. El administrador crea una invitación y elige `retail` o `wholesale`.
@@ -72,19 +93,30 @@ Antes de rotar este secreto en producción, planifica el reenvío de invitacione
 ## Flujo de pedido
 
 ```text
-borrador
-  -> pendiente de confirmación
-  -> confirmado
-  -> preparando
-  -> listo/entregado
+borrador (draft)
+  -> pendiente de confirmación (pending_confirmation)
+  -> confirmado (confirmed)
+  -> preparando (preparing)
+  -> listo/entregado (ready / delivered)
 
-pendiente de confirmación -> cancelado o vencido
+pendiente de confirmación -> cancelado o vencido (cancelled / expired)
 ```
+
+### Reservas de inventario y ciclo de vida del carrito privado
+
+1. **Carrito `draft` por sesión**: cada sesión activa de `customer_portal_sessions` mantiene como máximo un pedido `draft` (garantizado por índice único parcial `orders_one_draft_per_portal_session_uidx`).
+2. **Reserva vs. descuento de inventario**:
+   - **Reservar (`reserved`)**: al agregar o modificar cantidades en `/catalogo`, `upsert_cart_item` bloquea `inventory_balances` con `FOR UPDATE`, valida `disponible = (on_hand - reserved) + reserva_actual_del_pedido` e incrementa únicamente `reserved` por la diferencia. Esto evita que dos clientes compren simultáneamente las mismas unidades sin modificar todavía las existencias físicas (`on_hand`).
+   - **Descontar (`on_hand`)**: `on_hand` **no** se descuenta al crear el carrito ni al enviarlo. En una fase posterior, la operación administrativa de confirmación de venta (`confirm_order`) convertirá las reservas activas a `converted`, descontará `on_hand` y `reserved`, y registrará la salida en `inventory_movements`.
+3. **Política de vencimiento (20 min → 24 h)**:
+   - Mientras el pedido está en `draft`, las reservas tienen una vigencia de **20 minutos** (renovada en cada actualización del carrito).
+   - Al enviar el pedido (`submit_portal_order`), el servidor revalida stock, reservas activas y precios por canal, cambia `orders.status` de `draft` a `pending_confirmation`, extiende las reservas activas a **24 horas** mientras ATEM confirma el pedido y registra el evento en `audit_log`.
+   - `release_expired_inventory_reservations` es idempotente y libera automáticamente cualquier reserva vencida (`status = 'expired'`, restando de `reserved` con piso `0`, limpiando ítems vencidos de borradores y expirando pedidos `pending_confirmation` sin reservas activas).
+4. **Aplicación manual de la migración 005**:
+   - Ejecutar `supabase/migrations/202612020005_orders_and_reservations.sql` manualmente en el SQL Editor de Supabase (o mediante `supabase db push` / CLI cuando se apruebe) después de las migraciones `001`–`004`.
 
 - El catálogo web y el administrador pueden crear pedidos.
 - Los pedidos creados desde WhatsApp usan `source = 'whatsapp'`.
-- Al enviarlo al cliente se reservan unidades.
-- Al confirmar se registran la venta y la salida de inventario.
 - Los pagos pueden ser parciales y dirigirse a efectivo, Nequi, Bancolombia, Bold u otra cuenta.
 - El saldo pendiente se deriva de `total - pagos aplicados`.
 

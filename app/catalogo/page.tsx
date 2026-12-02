@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import { Truck } from "lucide-react";
 import { getPortalSession } from "@/lib/portal/session";
 import { createAdminSupabaseClient } from "@/lib/supabase/admin";
+import PortalCatalogClient, { type PortalCatalogProduct } from "./PortalCatalogClient";
 
 export const dynamic = "force-dynamic";
 
@@ -20,26 +21,6 @@ type CategoryRow = {
   name: string;
 };
 
-type PortalProduct = {
-  id: string;
-  sku: string;
-  name: string;
-  description: string | null;
-  imageUrl: string;
-  categoryName: string;
-  price: number;
-  available: number;
-  wholesaleMinimum: number | null;
-  tiers: { minQty: number; unitPrice: number }[];
-};
-
-const money = (value: number) =>
-  new Intl.NumberFormat("es-CO", {
-    style: "currency",
-    currency: "COP",
-    maximumFractionDigits: 0,
-  }).format(value);
-
 export default async function CustomerCatalogPage() {
   const session = await getPortalSession();
   if (!session) redirect("/");
@@ -47,7 +28,17 @@ export default async function CustomerCatalogPage() {
   const channel = session.channel;
   const admin = createAdminSupabaseClient();
 
-  let items: PortalProduct[] = [];
+  // Libera reservas vencidas antes de calcular stock disponible visible.
+  await admin
+    .rpc("release_expired_inventory_reservations", {
+      p_organization_id: session.organizationId,
+    })
+    .then(
+      () => undefined,
+      () => undefined
+    );
+
+  let items: PortalCatalogProduct[] = [];
   let catalogError = false;
 
   if (channel === "retail") {
@@ -171,59 +162,17 @@ export default async function CustomerCatalogPage() {
       {catalogError ? (
         <section className="portal-empty-catalog portal-catalog-error" role="alert">
           <h2>No pudimos cargar el catálogo en este momento</h2>
-          <p>Ocurrió un problema temporal al consultar las referencias. Intenta recargar en unos segundos.</p>
+          <p>
+            Ocurrió un problema temporal al consultar las referencias. Intenta recargar en unos
+            segundos.
+          </p>
         </section>
       ) : items.length === 0 ? (
         <section className="portal-empty-catalog">
           <p>Aún no hay referencias activas publicadas en este catálogo.</p>
         </section>
       ) : (
-        <section className="customer-product-grid">
-          {items.map((product) => (
-            <article key={product.id}>
-              <div className="customer-product-image">
-                <img src={product.imageUrl} alt={product.name} />
-                {product.available === 0 ? (
-                  <span className="out-of-stock">Agotado</span>
-                ) : product.available <= 2 ? (
-                  <span>Solo quedan {product.available}</span>
-                ) : null}
-              </div>
-              <div className="customer-product-copy">
-                <small>
-                  {product.categoryName} · {product.sku}
-                </small>
-                <h2>{product.name}</h2>
-                {product.description && <p>{product.description}</p>}
-                <div className="customer-price-row">
-                  <b>{money(product.price)}</b>
-                  {channel === "wholesale" && product.wholesaleMinimum ? (
-                    <span>Mín. {product.wholesaleMinimum} und.</span>
-                  ) : (
-                    <span className="portal-stock-label">
-                      {product.available > 0 ? `${product.available} disponibles` : "Sin stock"}
-                    </span>
-                  )}
-                </div>
-                {channel === "wholesale" && (
-                  <div className="portal-wholesale-stock">
-                    {product.available > 0 ? `${product.available} disponibles` : "Sin stock"}
-                  </div>
-                )}
-                {channel === "wholesale" && product.tiers.length > 0 && (
-                  <div className="portal-tiers" aria-label="Escalas por volumen">
-                    {product.tiers.map((tier) => (
-                      <div key={tier.minQty}>
-                        <span>{tier.minQty}+ und.</span>
-                        <b>{money(tier.unitPrice)}</b>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-            </article>
-          ))}
-        </section>
+        <PortalCatalogClient channel={channel} initialProducts={items} />
       )}
     </main>
   );

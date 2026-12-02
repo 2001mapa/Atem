@@ -48,7 +48,16 @@ export default function AdminLoginForm({ nextPath }: { nextPath: string }) {
         return;
       }
 
-      window.location.assign(nextPath || "/admin");
+      const safeTarget =
+        nextPath &&
+        nextPath.startsWith("/admin/") &&
+        !nextPath.startsWith("//") &&
+        !nextPath.includes("\\") &&
+        nextPath !== "/admin/login" &&
+        !nextPath.startsWith("/admin/login?")
+          ? nextPath
+          : "/admin/inteligencia";
+      window.location.assign(safeTarget);
     } catch {
       setError("No pudimos iniciar sesión en este momento. Intenta nuevamente.");
       setPending(false);
@@ -116,7 +125,7 @@ export default function AdminLoginForm({ nextPath }: { nextPath: string }) {
       </button>
 
       <div className="admin-login-footer">
-        <Link href="/">Volver a la demo</Link>
+        <Link href="/">Volver al inicio</Link>
       </div>
     </form>
   );

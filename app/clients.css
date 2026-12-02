@@ -17,7 +17,10 @@
 .fresh-invite-banner code{display:block;margin-top:4px;padding:8px 10px;background:#24221d;border-radius:6px;font-size:12px;color:#e6c678;word-break:break-all}
 .fresh-invite-actions{display:flex;align-items:center;gap:8px}
 .fresh-invite-actions>button:last-child{width:40px;height:40px;border:1px solid rgba(255,255,255,.16);background:transparent;color:#f7f4ee;border-radius:8px;display:grid;place-items:center}
-.client-filters-wrap{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.client-filters-wrap{display:flex;gap:8px;align-items:center;flex-wrap:wrap;background:transparent!important;padding:0!important;height:auto!important;border-radius:0!important}
+.client-filters-wrap>div{display:flex;background:var(--raised);padding:4px;border-radius:9px;min-height:42px}
+.client-filters-wrap>div button{border:0;background:none;border-radius:7px;padding:0 14px;min-height:34px}
+.client-filters-wrap>div button.active{background:var(--surface);box-shadow:0 1px 3px #0001}
 .client-status-select{height:42px;border:1px solid var(--line);border-radius:8px;background:var(--surface);padding:0 10px;font-size:13px;color:var(--ink)}
 .clients-empty-inline{padding:36px 20px;text-align:center;color:var(--muted);display:flex;flex-direction:column;align-items:center;gap:12px}
 .customer-notes-box{margin:0 20px 14px;padding:12px;background:var(--raised);border-radius:9px}
@@ -43,7 +46,7 @@
 .confirm-revoke-modal footer .danger-action{background:var(--red);border-color:var(--red);color:#fff}
 .spin{animation:atem-spin 1s linear infinite}
 @keyframes atem-spin{to{transform:rotate(360deg)}}
-@media(max-width:640px){.clients-heading-actions{width:100%;flex-direction:column}.clients-heading-actions button{width:100%;height:46px}.client-filters-wrap{width:100%}.client-filters-wrap>div,.client-status-select{width:100%}.fresh-invite-actions{width:100%}.fresh-invite-actions .clients-primary{flex:1}.confirm-revoke-modal{border-radius:16px 16px 0 0;padding-bottom:calc(20px + env(safe-area-inset-bottom,0px))}.confirm-revoke-modal footer{display:grid;grid-template-columns:1fr 1.4fr}}
+@media(max-width:640px){.clients-heading-actions{width:100%;flex-direction:column}.clients-heading-actions button{width:100%;min-height:46px;height:46px}.client-filters-wrap{width:100%;flex-direction:column;align-items:stretch}.client-filters-wrap>div{width:100%;min-height:44px}.client-filters-wrap>div button{flex:1;min-height:38px;padding:0 8px}.client-status-select{width:100%;min-height:44px;height:44px;font-size:16px}.copy-invite{min-height:44px;height:44px}.invite-modal-head>button{min-width:44px;min-height:44px;width:44px;height:44px}.fresh-invite-actions{width:100%}.fresh-invite-actions .clients-primary{flex:1}.confirm-revoke-modal{border-radius:16px 16px 0 0;padding-bottom:calc(20px + env(safe-area-inset-bottom,0px))}.confirm-revoke-modal footer{display:grid;grid-template-columns:1fr 1.4fr}}
 
 @media(max-width:980px){.client-kpis{grid-template-columns:repeat(2,1fr)}.client-kpi.primary{grid-column:1/3}.clients-workspace{grid-template-columns:1fr}.customer-detail{position:static}.invitation-list>article{grid-template-columns:1.4fr 90px 1fr 120px}.invitation-list .invite-date:nth-of-type(2){display:none}.invite-status{display:none}}
 
