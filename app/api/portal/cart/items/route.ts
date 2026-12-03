@@ -1,14 +1,9 @@
 import { NextResponse } from "next/server";
+import { isJsonContentType } from "@/lib/http/request-security";
+import { isPlainObject, parseUuid } from "@/lib/http/validation";
 import { getPortalSession } from "@/lib/portal/session";
 import { loadPortalCart, mapPortalRpcError } from "@/lib/portal/cart";
 import { createAdminSupabaseClient } from "@/lib/supabase/admin";
-
-const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
-type UpsertCartItemBody = {
-  productId?: string;
-  quantity?: number;
-};
 
 export async function POST(request: Request) {
   const session = await getPortalSession();
@@ -16,17 +11,24 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "PORTAL_SESSION_REQUIRED" }, { status: 401 });
   }
 
-  let body: UpsertCartItemBody;
+  if (!isJsonContentType(request.headers.get("content-type"))) {
+    return NextResponse.json({ error: "UNSUPPORTED_MEDIA_TYPE" }, { status: 415 });
+  }
+
+  let rawBody: unknown;
   try {
-    body = await request.json();
+    rawBody = await request.json();
   } catch {
     return NextResponse.json({ error: "INVALID_JSON" }, { status: 400 });
   }
+  if (!isPlainObject(rawBody)) {
+    return NextResponse.json({ error: "INVALID_JSON" }, { status: 400 });
+  }
 
-  const productId = body.productId?.trim();
-  const quantity = Number(body.quantity);
+  const productId = parseUuid(rawBody.productId);
+  const quantity = typeof rawBody.quantity === "number" ? rawBody.quantity : Number.NaN;
 
-  if (!productId || !UUID_REGEX.test(productId)) {
+  if (!productId) {
     return NextResponse.json({ error: "INVALID_PRODUCT_ID" }, { status: 400 });
   }
   if (!Number.isInteger(quantity) || quantity <= 0 || quantity > 100000) {

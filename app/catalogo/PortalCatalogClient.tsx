@@ -4,6 +4,10 @@ import {
   ArrowRight,
   Check,
   Clock3,
+  Eye,
+  ImageIcon,
+  Maximize2,
+  MessageCircle,
   Minus,
   Plus,
   ShoppingBag,
@@ -12,20 +16,34 @@ import {
   X,
 } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  buildWhatsAppOrderUrl,
+  formatOrderChannelLabel,
+} from "@/lib/orders/whatsapp";
 import {
   clampQuantity,
   isQuantityInRange,
   resolveUnitPrice,
   type PriceTierOption,
 } from "@/lib/portal/pricing";
+import {
+  closeProductDetailState,
+  getScarcityLabel,
+  handleProductDetailEscape,
+  INITIAL_PRODUCT_DETAIL_STATE,
+  openProductDetailState,
+  openProductLightboxState,
+  resolveActiveTierMinQty,
+  type ProductDetailUiState,
+} from "@/lib/portal/product-detail";
 
 export type PortalCatalogProduct = {
   id: string;
   sku: string;
   name: string;
   description: string | null;
-  imageUrl: string;
+  imageUrl: string | null;
   categoryName: string;
   price: number;
   available: number;
@@ -37,7 +55,7 @@ type CartItem = {
   productId: string;
   sku: string;
   name: string;
-  imageUrl: string;
+  imageUrl: string | null;
   quantity: number;
   unitPrice: number;
   lineTotal: number;
@@ -57,9 +75,18 @@ type PortalCart = {
   expiresAt: string | null;
 };
 
+type SubmittedOrderItem = {
+  sku: string;
+  name: string;
+  quantity: number;
+  unitPrice: number;
+  lineTotal: number;
+};
+
 type SubmittedOrder = {
   id: string;
   orderNumber: number;
+  customerName?: string;
   channel: "retail" | "wholesale";
   status: string;
   subtotal: number;
@@ -67,6 +94,8 @@ type SubmittedOrder = {
   shipping: number;
   total: number;
   reservationExpiresAt: string;
+  items?: SubmittedOrderItem[];
+  whatsappUrl?: string | null;
 };
 
 const QUICK_BEAD_QUANTITIES = [50, 200, 300, 1000] as const;
@@ -107,13 +136,40 @@ export default function PortalCatalogClient({
 }) {
   const router = useRouter();
   const [products, setProducts] = useState<PortalCatalogProduct[]>(initialProducts);
+  const [selectedCategory, setSelectedCategory] = useState<string>("Todas");
   const [cart, setCart] = useState<PortalCart | null>(null);
   const [cartOpen, setCartOpen] = useState(false);
   const [busyProductId, setBusyProductId] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [redirectingToWhatsApp, setRedirectingToWhatsApp] = useState(false);
   const [error, setError] = useState("");
   const [confirmedOrder, setConfirmedOrder] = useState<SubmittedOrder | null>(null);
+  const [detailState, setDetailState] = useState<ProductDetailUiState>(
+    INITIAL_PRODUCT_DETAIL_STATE
+  );
   const [nowMs, setNowMs] = useState(() => Date.now());
+  const redirectTimerRef = useRef<number | null>(null);
+  const fallbackTimerRef = useRef<number | null>(null);
+  const lastDetailTriggerRef = useRef<HTMLElement | null>(null);
+  const detailCloseBtnRef = useRef<HTMLButtonElement | null>(null);
+  const lightboxCloseBtnRef = useRef<HTMLButtonElement | null>(null);
+  const wasDetailOpenRef = useRef(false);
+
+  const openProductDetail = useCallback((productId: string, trigger?: HTMLElement | null) => {
+    lastDetailTriggerRef.current = trigger ?? (document.activeElement as HTMLElement | null);
+    setDetailState(openProductDetailState(productId));
+  }, []);
+
+  const closeProductDetail = useCallback(() => {
+    setDetailState(closeProductDetailState());
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (redirectTimerRef.current !== null) window.clearTimeout(redirectTimerRef.current);
+      if (fallbackTimerRef.current !== null) window.clearTimeout(fallbackTimerRef.current);
+    };
+  }, []);
 
   // Cantidades seleccionadas por tarjeta antes de confirmar con el servidor
   const [draftQty, setDraftQty] = useState<Record<string, number>>(() => {
@@ -175,15 +231,54 @@ export default function PortalCatalogClient({
     return () => window.clearInterval(id);
   }, [cart?.expiresAt]);
 
-  // Bloquea scroll del body cuando el bottom sheet o confirmación están abiertos
+  const detailProduct = useMemo(
+    () => (detailState.productId ? products.find((p) => p.id === detailState.productId) ?? null : null),
+    [detailState.productId, products]
+  );
+
+  // Bloquea scroll del body cuando el carrito, detalle, lightbox o confirmación están abiertos
   useEffect(() => {
-    if (!cartOpen && !confirmedOrder) return;
+    if (!cartOpen && !confirmedOrder && !detailProduct && !detailState.lightboxOpen) return;
     const prev = document.body.style.overflow;
     document.body.style.overflow = "hidden";
     return () => {
       document.body.style.overflow = prev;
     };
-  }, [cartOpen, confirmedOrder]);
+  }, [cartOpen, confirmedOrder, detailProduct, detailState.lightboxOpen]);
+
+  // Cierre accesible con Escape (prioridad: lightbox -> detalle -> carrito)
+  useEffect(() => {
+    if (!detailProduct && !detailState.lightboxOpen && !cartOpen) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      if (detailState.lightboxOpen || detailProduct) {
+        event.preventDefault();
+        setDetailState((prev) => handleProductDetailEscape(prev));
+      } else if (cartOpen) {
+        event.preventDefault();
+        setCartOpen(false);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [cartOpen, detailProduct, detailState.lightboxOpen]);
+
+  // Gestión de foco al abrir/cerrar el detalle y el lightbox
+  useEffect(() => {
+    if (detailState.lightboxOpen) {
+      lightboxCloseBtnRef.current?.focus();
+      return;
+    }
+    if (detailProduct) {
+      wasDetailOpenRef.current = true;
+      detailCloseBtnRef.current?.focus();
+      return;
+    }
+    if (wasDetailOpenRef.current) {
+      wasDetailOpenRef.current = false;
+      lastDetailTriggerRef.current?.focus();
+    }
+  }, [detailProduct, detailState.lightboxOpen]);
 
   const cartItemByProduct = useMemo(() => {
     const map = new Map<string, CartItem>();
@@ -268,7 +363,7 @@ export default function PortalCatalogClient({
   };
 
   const submitOrder = async () => {
-    if (!cart || cart.items.length === 0) return;
+    if (!cart || cart.items.length === 0 || submitting || redirectingToWhatsApp) return;
     setSubmitting(true);
     setError("");
     try {
@@ -296,10 +391,42 @@ export default function PortalCatalogClient({
         }
         return;
       }
-      setConfirmedOrder(json.order as SubmittedOrder);
+
+      const submitted = json.order as SubmittedOrder;
+      const whatsappUrl = buildWhatsAppOrderUrl(process.env.NEXT_PUBLIC_ATEM_WHATSAPP_NUMBER, {
+        orderNumber: submitted.orderNumber,
+        customerName: submitted.customerName || "Cliente ATEM",
+        channel: submitted.channel,
+        items: (submitted.items ?? []).map((item) => ({
+          name: item.name,
+          quantity: item.quantity,
+          unitPrice: item.unitPrice,
+          lineTotal: item.lineTotal,
+        })),
+        subtotal: submitted.subtotal,
+        shipping: submitted.shipping,
+        total: submitted.total,
+      });
+
+      setConfirmedOrder({ ...submitted, whatsappUrl });
       setCartOpen(false);
       setCart(null);
       router.refresh();
+
+      if (whatsappUrl) {
+        setRedirectingToWhatsApp(true);
+        if (redirectTimerRef.current !== null) window.clearTimeout(redirectTimerRef.current);
+        if (fallbackTimerRef.current !== null) window.clearTimeout(fallbackTimerRef.current);
+
+        redirectTimerRef.current = window.setTimeout(() => {
+          window.location.assign(whatsappUrl);
+        }, 700);
+
+        // Si el navegador no navegó después del retraso, habilita el botón manual "Continuar a WhatsApp".
+        fallbackTimerRef.current = window.setTimeout(() => {
+          setRedirectingToWhatsApp(false);
+        }, 2000);
+      }
     } catch {
       setError(ERROR_MESSAGES.PORTAL_CART_ERROR);
     } finally {
@@ -307,9 +434,34 @@ export default function PortalCatalogClient({
     }
   };
 
+  const categories = useMemo(() => {
+    const unique = Array.from(new Set(products.map((p) => p.categoryName).filter(Boolean)));
+    return unique;
+  }, [products]);
+
+  const visibleProducts = useMemo(() => {
+    if (selectedCategory === "Todas") return products;
+    return products.filter((p) => p.categoryName === selectedCategory);
+  }, [products, selectedCategory]);
+
+  // Sincroniza el contador del carrito y permite abrirlo desde la barra inferior móvil
+  useEffect(() => {
+    const count = (cart?.items ?? []).reduce((sum, item) => sum + item.quantity, 0);
+    window.dispatchEvent(new CustomEvent("atem:portal-cart-count", { detail: { count } }));
+  }, [cart]);
+
+  useEffect(() => {
+    const onOpenCart = () => setCartOpen(true);
+    window.addEventListener("atem:open-portal-cart", onOpenCart);
+    if (typeof window !== "undefined" && window.location.hash === "#carrito") {
+      setCartOpen(true);
+    }
+    return () => window.removeEventListener("atem:open-portal-cart", onOpenCart);
+  }, []);
+
   const minsLeft = remainingMinutes(cart?.expiresAt ?? null, nowMs);
   const reservationExpired = Boolean(cart && cart.items.length > 0 && minsLeft === 0);
-  const anyOperationBusy = Boolean(busyProductId) || submitting;
+  const anyOperationBusy = Boolean(busyProductId) || submitting || redirectingToWhatsApp;
 
   return (
     <>
@@ -322,31 +474,101 @@ export default function PortalCatalogClient({
         </div>
       )}
 
+      {categories.length > 1 && (
+        <div className="portal-category-bar" role="tablist" aria-label="Filtrar por categoría">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={selectedCategory === "Todas"}
+            className={`portal-category-pill ${selectedCategory === "Todas" ? "active" : ""}`}
+            onClick={() => setSelectedCategory("Todas")}
+          >
+            Todas ({products.length})
+          </button>
+          {categories.map((cat) => {
+            const count = products.filter((p) => p.categoryName === cat).length;
+            const active = selectedCategory === cat;
+            return (
+              <button
+                key={cat}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                className={`portal-category-pill ${active ? "active" : ""}`}
+                onClick={() => setSelectedCategory(cat)}
+              >
+                {cat} ({count})
+              </button>
+            );
+          })}
+        </div>
+      )}
+
       <section className="customer-product-grid">
-        {products.map((product) => {
+        {visibleProducts.map((product) => {
           const minQty = channel === "wholesale" ? Math.max(1, product.wholesaleMinimum ?? 1) : 1;
           const inCart = cartItemByProduct.get(product.id);
           const selectedQty = draftQty[product.id] ?? inCart?.quantity ?? minQty;
           const maxForOrder = product.available + (inCart?.quantity ?? 0);
-          const isBeadsWholesale = channel === "wholesale" && minQty >= 50;
+          const lowestTierPrice =
+            product.tiers.length > 0
+              ? Math.min(...product.tiers.map((tier) => tier.unitPrice))
+              : null;
           const previewUnitPrice = resolveUnitPrice({
             channel,
             basePrice: product.price,
             quantity: selectedQty,
             tiers: product.tiers,
           });
+          const activeTierMinQty = resolveActiveTierMinQty({
+            channel,
+            quantity: selectedQty,
+            tiers: product.tiers,
+          });
+          const scarcityLabel = getScarcityLabel(product.available);
           const isBusy = busyProductId === product.id;
           const outOfStock = maxForOrder < minQty;
           const validQty = isQuantityInRange(selectedQty, minQty, maxForOrder);
+          const addButtonLabel = outOfStock
+            ? "Agotado"
+            : isBusy
+              ? "Reservando…"
+              : inCart
+                ? inCart.quantity === selectedQty
+                  ? `${inCart.quantity} en pedido`
+                  : `Actualizar ${selectedQty}`
+                : minQty > 1
+                  ? `Agregar ${selectedQty}`
+                  : "Agregar";
+          const isLongAddLabel = addButtonLabel.length >= 11;
 
           return (
             <article key={product.id} className="portal-product-card">
               <div className="customer-product-image">
-                <img src={product.imageUrl} alt={product.name} />
+                <button
+                  type="button"
+                  className="portal-card-media-trigger"
+                  aria-label={`Ver producto ${product.name}`}
+                  onClick={(event) => openProductDetail(product.id, event.currentTarget)}
+                >
+                  {product.imageUrl ? (
+                    <img src={product.imageUrl} alt={product.name} />
+                  ) : (
+                    <div className="portal-image-placeholder" aria-label="Imagen próximamente">
+                      <ImageIcon aria-hidden="true" />
+                      <span>Imagen próximamente</span>
+                    </div>
+                  )}
+                  <span className="portal-card-media-scrim" aria-hidden="true" />
+                  <span className="portal-card-media-cue" aria-hidden="true">
+                    <Eye />
+                    <span className="portal-card-media-cue-label">Ver producto</span>
+                  </span>
+                </button>
                 {product.available === 0 && !inCart ? (
-                  <span className="out-of-stock">Agotado</span>
-                ) : product.available > 0 && product.available <= 2 ? (
-                  <span>Quedan {product.available} unidades</span>
+                  <span className="portal-stock-badge out-of-stock">Agotado</span>
+                ) : scarcityLabel ? (
+                  <span className="portal-stock-badge">{scarcityLabel}</span>
                 ) : null}
               </div>
 
@@ -354,13 +576,23 @@ export default function PortalCatalogClient({
                 <small>
                   {product.categoryName} · {product.sku}
                 </small>
-                <h2>{product.name}</h2>
-                {product.description && <p>{product.description}</p>}
+                <h2>
+                  <button
+                    type="button"
+                    className="portal-card-title-trigger"
+                    onClick={(event) => openProductDetail(product.id, event.currentTarget)}
+                  >
+                    {product.name}
+                  </button>
+                </h2>
+                {product.description && (
+                  <p className="portal-card-description">{product.description}</p>
+                )}
 
                 <div className="customer-price-row">
                   <b>{money(previewUnitPrice)}</b>
-                  {channel === "wholesale" && product.wholesaleMinimum ? (
-                    <span>Mín. {product.wholesaleMinimum} und.</span>
+                  {channel === "wholesale" && minQty > 1 ? (
+                    <span>Mín. {minQty} und.</span>
                   ) : (
                     <span className="portal-stock-label">
                       {product.available > 0 ? `${product.available} disponibles` : "Sin stock"}
@@ -368,37 +600,37 @@ export default function PortalCatalogClient({
                   )}
                 </div>
 
-                {channel === "wholesale" && (
+                {channel === "wholesale" && minQty > 1 && (
                   <div className="portal-wholesale-stock">
                     {product.available > 0 ? `${product.available} disponibles` : "Sin stock"}
                   </div>
                 )}
 
                 {channel === "wholesale" && product.tiers.length > 0 && (
-                  <div className="portal-tiers" aria-label="Escalas por volumen">
-                    {product.tiers.map((tier) => (
-                      <div key={tier.minQty}>
-                        <span>{tier.minQty}+ und.</span>
-                        <b>{money(tier.unitPrice)}</b>
+                  <>
+                    <div className="portal-tiers portal-tiers--card" aria-label="Precios por volumen">
+                      {product.tiers.map((tier) => (
+                        <div
+                          key={tier.minQty}
+                          className={activeTierMinQty === tier.minQty ? "is-active" : undefined}
+                        >
+                          <span>{tier.minQty}+</span>
+                          <b>{money(tier.unitPrice)}</b>
+                        </div>
+                      ))}
+                    </div>
+                    {lowestTierPrice !== null && (
+                      <div className="portal-tiers-mobile-summary">
+                        <span>Desde {money(lowestTierPrice)}</span>
+                        <button
+                          type="button"
+                          onClick={(event) => openProductDetail(product.id, event.currentTarget)}
+                        >
+                          Ver escalas
+                        </button>
                       </div>
-                    ))}
-                  </div>
-                )}
-
-                {isBeadsWholesale && (
-                  <div className="portal-quick-qty" role="group" aria-label="Cantidades rápidas">
-                    {QUICK_BEAD_QUANTITIES.map((qty) => (
-                      <button
-                        type="button"
-                        key={qty}
-                        className={selectedQty === qty ? "active" : ""}
-                        disabled={isBusy || qty > maxForOrder}
-                        onClick={() => setDraftQty((prev) => ({ ...prev, [product.id]: qty }))}
-                      >
-                        {qty.toLocaleString("es-CO")}
-                      </button>
-                    ))}
-                  </div>
+                    )}
+                  </>
                 )}
 
                 <div className="portal-card-controls">
@@ -450,24 +682,12 @@ export default function PortalCatalogClient({
 
                   <button
                     type="button"
-                    className="portal-add-btn"
+                    className={`portal-add-btn${isLongAddLabel ? " is-long-label" : ""}`}
                     disabled={anyOperationBusy || outOfStock || !validQty}
                     onClick={() => void upsertItem(product.id, selectedQty)}
                   >
                     <ShoppingBag />
-                    <span>
-                      {outOfStock
-                        ? "Agotado"
-                        : isBusy
-                          ? "Reservando…"
-                          : inCart
-                            ? inCart.quantity === selectedQty
-                              ? `${inCart.quantity} en pedido`
-                              : `Actualizar (${selectedQty})`
-                            : minQty > 1
-                              ? `Agregar ${selectedQty}`
-                              : "Agregar"}
-                    </span>
+                    <span>{addButtonLabel}</span>
                   </button>
                 </div>
               </div>
@@ -475,6 +695,271 @@ export default function PortalCatalogClient({
           );
         })}
       </section>
+
+      {/* Modal / Bottom Sheet de detalle de producto */}
+      {detailProduct && (() => {
+        const minQty =
+          channel === "wholesale" ? Math.max(1, detailProduct.wholesaleMinimum ?? 1) : 1;
+        const inCart = cartItemByProduct.get(detailProduct.id);
+        const selectedQty = draftQty[detailProduct.id] ?? inCart?.quantity ?? minQty;
+        const maxForOrder = detailProduct.available + (inCart?.quantity ?? 0);
+        const isBeadsWholesale =
+          channel === "wholesale" && (detailProduct.tiers.length > 0 || minQty >= 50);
+        const detailQuickQuantities: readonly number[] =
+          detailProduct.tiers.length > 0
+            ? detailProduct.tiers.map((tier) => tier.minQty)
+            : QUICK_BEAD_QUANTITIES;
+        const previewUnitPrice = resolveUnitPrice({
+          channel,
+          basePrice: detailProduct.price,
+          quantity: selectedQty,
+          tiers: detailProduct.tiers,
+        });
+        const activeTierMinQty = resolveActiveTierMinQty({
+          channel,
+          quantity: selectedQty,
+          tiers: detailProduct.tiers,
+        });
+        const scarcityLabel = getScarcityLabel(detailProduct.available);
+        const isBusy = busyProductId === detailProduct.id;
+        const outOfStock = maxForOrder < minQty;
+        const validQty = isQuantityInRange(selectedQty, minQty, maxForOrder);
+
+        return (
+          <div className="portal-detail-overlay" onMouseDown={closeProductDetail}>
+            <section
+              className="portal-detail-dialog"
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="portal-detail-title"
+              onMouseDown={(event) => event.stopPropagation()}
+            >
+              <div className="portal-sheet-handle" aria-hidden="true">
+                <span />
+              </div>
+
+              <button
+                ref={detailCloseBtnRef}
+                type="button"
+                className="portal-detail-close"
+                aria-label="Cerrar detalle del producto"
+                onClick={closeProductDetail}
+              >
+                <X />
+              </button>
+
+              <div className="portal-detail-layout">
+                <div className="portal-detail-media">
+                  {detailProduct.imageUrl ? (
+                    <button
+                      type="button"
+                      className="portal-detail-image-btn"
+                      aria-label={`Ampliar fotografía de ${detailProduct.name}`}
+                      onClick={() => setDetailState((prev) => openProductLightboxState(prev))}
+                    >
+                      <img src={detailProduct.imageUrl} alt={detailProduct.name} />
+                      <span className="portal-detail-zoom-hint" aria-hidden="true">
+                        <Maximize2 />
+                        <span>Ampliar</span>
+                      </span>
+                    </button>
+                  ) : (
+                    <div className="portal-image-placeholder" aria-label="Imagen próximamente">
+                      <ImageIcon aria-hidden="true" />
+                      <span>Imagen próximamente</span>
+                    </div>
+                  )}
+                </div>
+
+                <div className="portal-detail-info">
+                  <div className="portal-detail-scroll">
+                    <div className="portal-detail-meta">
+                      <span>{detailProduct.categoryName}</span>
+                      <span aria-hidden="true">·</span>
+                      <span>Ref. {detailProduct.sku}</span>
+                    </div>
+
+                    <h2 id="portal-detail-title" className="portal-detail-title">
+                      {detailProduct.name}
+                    </h2>
+
+                    <div className="portal-detail-price-box">
+                      <div className="portal-detail-price-row">
+                        <strong>{money(previewUnitPrice)}</strong>
+                        {channel === "wholesale" && minQty > 1 ? (
+                          <span className="portal-detail-min-pill">
+                            Mín. {minQty} und.
+                          </span>
+                        ) : null}
+                      </div>
+
+                      <div className="portal-detail-availability">
+                        <span className="portal-detail-stock">
+                          {detailProduct.available > 0
+                            ? `${detailProduct.available} disponibles`
+                            : "Sin stock"}
+                        </span>
+                        {detailProduct.available === 0 && !inCart ? (
+                          <span className="portal-detail-scarcity out">Agotado</span>
+                        ) : scarcityLabel ? (
+                          <span className="portal-detail-scarcity">{scarcityLabel}</span>
+                        ) : null}
+                      </div>
+                    </div>
+
+                    {detailProduct.description && (
+                      <div className="portal-detail-description">
+                        <p>{detailProduct.description}</p>
+                      </div>
+                    )}
+
+                    {channel === "wholesale" && detailProduct.tiers.length > 0 && (
+                      <div className="portal-detail-section">
+                        <h3>Escalas por volumen</h3>
+                        <div className="portal-tiers portal-tiers--detail" aria-label="Escalas por volumen">
+                          {detailProduct.tiers.map((tier) => (
+                            <div
+                              key={tier.minQty}
+                              className={activeTierMinQty === tier.minQty ? "is-active" : undefined}
+                            >
+                              <span>{tier.minQty.toLocaleString("es-CO")}+ und.</span>
+                              <b>{money(tier.unitPrice)}</b>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+
+                    {isBeadsWholesale && (
+                      <div className="portal-detail-section">
+                        <h3>Cantidades rápidas</h3>
+                        <div className="portal-quick-qty" role="group" aria-label="Cantidades rápidas">
+                          {detailQuickQuantities.map((qty) => (
+                            <button
+                              type="button"
+                              key={qty}
+                              className={selectedQty === qty ? "active" : ""}
+                              disabled={isBusy || qty > maxForOrder}
+                              onClick={() =>
+                                setDraftQty((prev) => ({ ...prev, [detailProduct.id]: qty }))
+                              }
+                            >
+                              {qty.toLocaleString("es-CO")}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="portal-detail-cta">
+                    <div className="portal-card-controls">
+                      <div className="portal-qty-stepper">
+                        <button
+                          type="button"
+                          aria-label={`Disminuir cantidad de ${detailProduct.name}`}
+                          disabled={isBusy || outOfStock || selectedQty <= minQty}
+                          onClick={() =>
+                            setDraftQty((prev) => ({
+                              ...prev,
+                              [detailProduct.id]: Math.max(minQty, selectedQty - 1),
+                            }))
+                          }
+                        >
+                          <Minus />
+                        </button>
+                        <input
+                          type="number"
+                          inputMode="numeric"
+                          aria-label={`Cantidad de ${detailProduct.name}`}
+                          min={minQty}
+                          max={Math.max(minQty, maxForOrder)}
+                          value={selectedQty}
+                          disabled={anyOperationBusy || outOfStock}
+                          onChange={(event) => {
+                            const next = Number.parseInt(event.target.value, 10);
+                            if (Number.isNaN(next)) return;
+                            setDraftQty((prev) => ({
+                              ...prev,
+                              [detailProduct.id]: clampQuantity(next, minQty, maxForOrder),
+                            }));
+                          }}
+                        />
+                        <button
+                          type="button"
+                          aria-label={`Aumentar cantidad de ${detailProduct.name}`}
+                          disabled={anyOperationBusy || outOfStock || selectedQty >= maxForOrder}
+                          onClick={() =>
+                            setDraftQty((prev) => ({
+                              ...prev,
+                              [detailProduct.id]: clampQuantity(
+                                selectedQty + 1,
+                                minQty,
+                                maxForOrder
+                              ),
+                            }))
+                          }
+                        >
+                          <Plus />
+                        </button>
+                      </div>
+
+                      <button
+                        type="button"
+                        className="portal-add-btn"
+                        disabled={anyOperationBusy || outOfStock || !validQty}
+                        onClick={() => void upsertItem(detailProduct.id, selectedQty)}
+                      >
+                        <ShoppingBag />
+                        <span>
+                          {outOfStock
+                            ? "Agotado"
+                            : isBusy
+                              ? "Reservando…"
+                              : inCart
+                                ? inCart.quantity === selectedQty
+                                  ? `${inCart.quantity} en pedido`
+                                  : `Actualizar (${selectedQty})`
+                                : minQty > 1
+                                  ? `Agregar ${selectedQty}`
+                                  : "Agregar"}
+                        </span>
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </section>
+          </div>
+        );
+      })()}
+
+      {/* Lightbox de fotografía ampliada */}
+      {detailProduct && detailState.lightboxOpen && detailProduct.imageUrl && (
+        <div
+          className="portal-lightbox-overlay"
+          role="dialog"
+          aria-modal="true"
+          aria-label={`Fotografía ampliada de ${detailProduct.name}`}
+          onMouseDown={() => setDetailState((prev) => handleProductDetailEscape(prev))}
+        >
+          <button
+            ref={lightboxCloseBtnRef}
+            type="button"
+            className="portal-lightbox-close"
+            aria-label="Cerrar fotografía ampliada"
+            onClick={() => setDetailState((prev) => handleProductDetailEscape(prev))}
+          >
+            <X />
+          </button>
+          <div
+            className="portal-lightbox-stage"
+            onMouseDown={(event) => event.stopPropagation()}
+          >
+            <img src={detailProduct.imageUrl} alt={detailProduct.name} />
+          </div>
+        </div>
+      )}
 
       {/* Indicador flotante del carrito */}
       <button
@@ -560,7 +1045,13 @@ export default function PortalCatalogClient({
                   const itemBusy = busyProductId === item.productId;
                   return (
                     <div className="portal-cart-item" key={item.productId}>
-                      <img src={item.imageUrl} alt={item.name} />
+                      {item.imageUrl ? (
+                        <img src={item.imageUrl} alt={item.name} />
+                      ) : (
+                        <div className="portal-cart-placeholder" aria-label="Imagen próximamente">
+                          <ImageIcon aria-hidden="true" />
+                        </div>
+                      )}
                       <div className="portal-cart-item-info">
                         <b>{item.name}</b>
                         <small>
@@ -673,39 +1164,72 @@ export default function PortalCatalogClient({
         </div>
       )}
 
-      {/* Modal de confirmación de pedido enviado */}
+      {/* Confirmación compacta tras guardar el pedido */}
       {confirmedOrder && (
-        <div className="portal-sheet-overlay" onMouseDown={() => setConfirmedOrder(null)}>
+        <div
+          className="portal-sheet-overlay"
+          onMouseDown={() => {
+            if (!redirectingToWhatsApp) setConfirmedOrder(null);
+          }}
+        >
           <section
-            className="portal-confirm-modal"
+            className="portal-confirm-modal portal-confirm-modal--compact"
             role="dialog"
             aria-modal="true"
-            aria-label="Pedido enviado a ATEM"
+            aria-label={`Pedido #${confirmedOrder.orderNumber} recibido`}
+            aria-busy={redirectingToWhatsApp}
             onMouseDown={(event) => event.stopPropagation()}
           >
-            <div className="portal-confirm-icon">
+            <div className="portal-confirm-icon" aria-hidden="true">
               <Check />
             </div>
-            <span className="kicker">Pedido recibido</span>
+
+            <span className={`portal-confirm-badge ${confirmedOrder.channel}`}>
+              Pedido recibido · {formatOrderChannelLabel(confirmedOrder.channel)}
+            </span>
+
             <h2>Pedido #{confirmedOrder.orderNumber}</h2>
-            <p>
-              Tu pedido por <b>{money(confirmedOrder.total)}</b> fue enviado a ATEM y quedó{" "}
-              <b>pendiente de confirmación</b>.
-            </p>
-            <div className="portal-confirm-note">
-              <Clock3 />
-              <span>
-                Tus unidades quedan reservadas durante 24 horas mientras el equipo de ATEM confirma
-                tu pedido.
-              </span>
-            </div>
-            <button
-              type="button"
-              className="portal-submit-btn"
-              onClick={() => setConfirmedOrder(null)}
-            >
-              Volver al catálogo
-            </button>
+            <strong className="portal-confirm-total">{money(confirmedOrder.total)}</strong>
+            <p className="portal-confirm-reserve">Reserva activa por 24 horas</p>
+
+            {confirmedOrder.whatsappUrl ? (
+              <>
+                <p className="portal-confirm-status" role="status">
+                  {redirectingToWhatsApp
+                    ? "Abriendo WhatsApp para enviarlo a ATEM…"
+                    : "Listo para enviar por WhatsApp a ATEM."}
+                </p>
+                <a
+                  href={confirmedOrder.whatsappUrl}
+                  aria-disabled={redirectingToWhatsApp}
+                  className={`portal-whatsapp-btn ${redirectingToWhatsApp ? "is-busy" : ""}`}
+                  onClick={(event) => {
+                    if (redirectingToWhatsApp) {
+                      event.preventDefault();
+                    }
+                  }}
+                >
+                  <MessageCircle aria-hidden="true" />
+                  <span>Continuar a WhatsApp</span>
+                </a>
+                <small className="portal-confirm-reassurance">
+                  El pedido ya quedó guardado aunque cierres WhatsApp.
+                </small>
+              </>
+            ) : (
+              <>
+                <p className="portal-confirm-status" role="status">
+                  Tu pedido ya fue recibido por ATEM.
+                </p>
+                <button
+                  type="button"
+                  className="portal-confirm-secondary"
+                  onClick={() => setConfirmedOrder(null)}
+                >
+                  Volver al catálogo
+                </button>
+              </>
+            )}
           </section>
         </div>
       )}

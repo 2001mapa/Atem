@@ -1,13 +1,15 @@
 "use client";
 
-import { Boxes, ChartNoAxesCombined, Handshake, Users } from "lucide-react";
+import { Boxes, ChartNoAxesCombined, ClipboardList, Handshake, Users } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import AdminLogoutButton from "@/app/admin/AdminLogoutButton";
+import AdminAlertsBell from "@/app/components/admin/AdminAlertsBell";
 import type { AdminRole } from "@/lib/auth/admin";
 
 const NAV_ITEMS = [
   { href: "/admin/inteligencia", label: "Inteligencia", Icon: ChartNoAxesCombined },
+  { href: "/admin/pedidos", label: "Pedidos", Icon: ClipboardList },
   { href: "/admin/clientes", label: "Clientes", Icon: Users },
   { href: "/admin/inventario", label: "Inventario", Icon: Boxes },
   { href: "/admin/proveedores", label: "Proveedores", Icon: Handshake },
@@ -62,6 +64,7 @@ export default function AdminNavigation({
       </nav>
 
       <div className="header-actions admin-header-actions">
+        <AdminAlertsBell />
         <div className="admin-shell-user">
           <b>{fullName}</b>
           <span>{ROLE_LABELS[role] ?? role}</span>

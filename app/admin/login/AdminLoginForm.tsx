@@ -1,8 +1,8 @@
 "use client";
 
-import { ArrowRight, Eye, EyeOff, Lock } from "lucide-react";
+import { ArrowRight, Eye, EyeOff, Lock, Mail } from "lucide-react";
 import Link from "next/link";
-import { FormEvent, useState } from "react";
+import { FormEvent, useId, useState } from "react";
 import { createBrowserSupabaseClient } from "@/lib/supabase/browser";
 
 export default function AdminLoginForm({ nextPath }: { nextPath: string }) {
@@ -11,6 +11,9 @@ export default function AdminLoginForm({ nextPath }: { nextPath: string }) {
   const [showPassword, setShowPassword] = useState(false);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
+
+  const emailId = useId();
+  const passwordId = useId();
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
@@ -64,68 +67,94 @@ export default function AdminLoginForm({ nextPath }: { nextPath: string }) {
     }
   };
 
+  const canSubmit = !pending && Boolean(email.trim()) && password.length >= 6;
+
   return (
-    <form className="portal-invitation-card admin-login-card" onSubmit={submit}>
-      <div className="portal-invite-icon">
-        <Lock />
+    <form className="access-panel" onSubmit={submit} aria-busy={pending}>
+      <div className="access-panel__head">
+        <span className="access-panel__kicker">Acceso seguro</span>
+        <h2>Inicia sesión</h2>
+        <p className="access-panel__copy">Usa tu cuenta autorizada de ATEM.</p>
       </div>
-      <span className="kicker">Acceso administrativo</span>
-      <h1>Panel ATEM</h1>
-      <p>Ingresa con tu cuenta autorizada para administrar clientes, invitaciones y precios.</p>
 
-      <label>
-        Correo electrónico
-        <input
-          type="email"
-          required
-          autoComplete="email"
-          value={email}
-          onChange={(event) => setEmail(event.target.value)}
-          placeholder="admin@atem.com"
-        />
-      </label>
-
-      <label>
-        Contraseña
-        <div className="admin-password-field">
-          <input
-            type={showPassword ? "text" : "password"}
-            required
-            minLength={6}
-            autoComplete="current-password"
-            value={password}
-            onChange={(event) => setPassword(event.target.value)}
-            placeholder="••••••••"
-          />
-          <button
-            type="button"
-            className="admin-password-toggle"
-            aria-label={showPassword ? "Ocultar contraseña" : "Mostrar contraseña"}
-            onClick={() => setShowPassword((value) => !value)}
-          >
-            {showPassword ? <EyeOff /> : <Eye />}
-          </button>
+      <div className="access-fields">
+        <div className="access-field">
+          <label htmlFor={emailId}>Correo electrónico</label>
+          <div className="access-input-wrap">
+            <Mail aria-hidden="true" />
+            <input
+              id={emailId}
+              type="email"
+              required
+              autoComplete="email"
+              disabled={pending}
+              value={email}
+              onChange={(event) => {
+                setEmail(event.target.value);
+                if (error) setError("");
+              }}
+              placeholder="admin@atem.com"
+            />
+          </div>
         </div>
-      </label>
+
+        <div className="access-field">
+          <label htmlFor={passwordId}>Contraseña</label>
+          <div className="access-input-wrap access-input-wrap--password">
+            <Lock aria-hidden="true" />
+            <input
+              id={passwordId}
+              type={showPassword ? "text" : "password"}
+              required
+              minLength={6}
+              autoComplete="current-password"
+              disabled={pending}
+              value={password}
+              onChange={(event) => {
+                setPassword(event.target.value);
+                if (error) setError("");
+              }}
+              placeholder="••••••••"
+            />
+            <button
+              type="button"
+              className="access-password-toggle"
+              aria-label={showPassword ? "Ocultar contraseña" : "Mostrar contraseña"}
+              aria-pressed={showPassword}
+              disabled={pending}
+              onClick={() => setShowPassword((value) => !value)}
+            >
+              {showPassword ? <EyeOff aria-hidden="true" /> : <Eye aria-hidden="true" />}
+            </button>
+          </div>
+        </div>
+      </div>
 
       {error && (
-        <div className="portal-form-error" role="alert">
+        <div className="access-alert access-alert--error" role="alert">
           {error}
         </div>
       )}
 
-      <button type="submit" disabled={pending || !email.trim() || password.length < 6}>
+      <button type="submit" className="access-btn-primary" disabled={!canSubmit}>
         {pending ? (
-          "Verificando acceso…"
+          <span>Verificando acceso…</span>
         ) : (
           <>
-            Iniciar sesión <ArrowRight />
+            <span>Entrar al panel</span>
+            <ArrowRight aria-hidden="true" />
           </>
         )}
       </button>
 
-      <div className="admin-login-footer">
-        <Link href="/">Volver al inicio</Link>
+      <div className="access-panel__footer">
+        <Link href="/" className="access-back-link">
+          Volver al inicio
+        </Link>
+        <p className="access-panel__note access-panel__note--compact">
+          <Lock aria-hidden="true" />
+          <span>Acceso exclusivo para personal autorizado.</span>
+        </p>
       </div>
     </form>
   );

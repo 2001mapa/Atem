@@ -1,54 +1,42 @@
-import { ArrowRight, Lock, MessageCircle, ShieldCheck } from "lucide-react";
-import Link from "next/link";
 import PublicAccessForm from "./components/PublicAccessForm";
 
 export default function PublicHomePage() {
   return (
-    <main className="portal-entry public-landing">
-      <div className="portal-brand public-landing-brand">
-        <span className="portal-brand-emblem" aria-hidden="true" />
-        <div className="public-landing-wordmark">
-          <b>ATEM</b>
-          <small>Oro Laminado</small>
-        </div>
+    <main className="atem-home">
+      <div className="atem-home__bg" aria-hidden="true">
+        <span className="atem-home__ring atem-home__ring--outer" />
+        <span className="atem-home__ring atem-home__ring--inner" />
+        <span className="atem-home__watermark" />
       </div>
 
-      <section className="portal-invitation-card public-landing-card">
-        <span className="kicker">Joyería en oro laminado 18k</span>
-        <h1>ATEM Oro Laminado</h1>
-        <p>
-          Piezas seleccionadas con acabado duradero, diseño sobrio y atención personalizada para
-          clientes al detal y aliados mayoristas.
-        </p>
+      <header className="atem-home__header">
+        <div className="atem-home__brand">
+          <span className="portal-brand-emblem" aria-hidden="true" />
+          <b>ATEM</b>
+        </div>
+      </header>
 
-        <div className="public-access-section">
-          <div className="public-access-head">
-            <ShieldCheck aria-hidden="true" />
-            <div>
-              <h2>Soy cliente</h2>
-              <p>Usa el enlace privado o código de invitación que te envió ATEM.</p>
-            </div>
-          </div>
+      <div className="atem-home__grid">
+        <section className="atem-home__editorial">
+          <span className="atem-home__kicker">ATEM · Oro laminado 18k</span>
+          <h1>Tu acceso privado a ATEM</h1>
+          <p>Joyería seleccionada para clientes al detal y aliados mayoristas.</p>
+          <span className="atem-home__rule" aria-hidden="true" />
+        </section>
+
+        <section className="atem-home__card" aria-label="Acceso al catálogo privado">
+          <h2>Accede a tu catálogo</h2>
+          <p className="atem-home__card-copy">
+            Pega el enlace o código que recibiste por WhatsApp.
+          </p>
 
           <PublicAccessForm />
 
-          <div className="public-client-notice" role="note">
-            <MessageCircle aria-hidden="true" />
-            <p>Si aún no tienes invitación, solicítala directamente a ATEM por WhatsApp.</p>
-          </div>
-        </div>
-
-        <div className="public-access-divider" role="separator" aria-hidden="true" />
-
-        <div className="public-admin-section">
-          <span className="public-admin-note">Exclusivo para personal autorizado de ATEM</span>
-          <Link href="/admin/login" className="public-admin-cta">
-            <Lock aria-hidden="true" />
-            <span>Entrar como administrador</span>
-            <ArrowRight aria-hidden="true" />
-          </Link>
-        </div>
-      </section>
+          <p className="atem-home__help">
+            ¿No tienes invitación? Solicítala directamente a ATEM.
+          </p>
+        </section>
+      </div>
     </main>
   );
 }

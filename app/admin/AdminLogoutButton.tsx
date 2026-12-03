@@ -16,8 +16,15 @@ export default function AdminLogoutButton() {
   };
 
   return (
-    <button type="button" className="admin-logout-btn" disabled={pending} onClick={logout}>
-      <LogOut />
+    <button
+      type="button"
+      className="admin-logout-btn"
+      aria-label="Cerrar sesión"
+      title="Cerrar sesión"
+      disabled={pending}
+      onClick={logout}
+    >
+      <LogOut aria-hidden="true" />
       <span>{pending ? "Saliendo…" : "Cerrar sesión"}</span>
     </button>
   );

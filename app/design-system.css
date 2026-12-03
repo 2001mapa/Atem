@@ -1,0 +1,2054 @@
+/* ============================================================================
+   ATEM Design System — Unified Tokens, Unslop Surfaces, Portal App & Admin Polish
+   Single source of truth layered cleanly after legacy stylesheets.
+   ============================================================================ */
+
+:root {
+  /* Typography (max 2 families) */
+  --font-serif: "Newsreader", Georgia, serif;
+  --font-sans: "DM Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+
+  /* Consistent 7-step type scale */
+  --text-display: clamp(32px, 4vw, 48px);
+  --text-h1: clamp(26px, 2.5vw, 34px);
+  --text-h2: clamp(18px, 1.6vw, 22px);
+  --text-h3: 15px;
+  --text-body: 14px;
+  --text-small: 13px;
+  --text-label: 11px;
+
+  /* Warm neutral & brand tokens (WCAG AA contrast) */
+  --obsidian: #151411;
+  --obsidian-soft: #22201c;
+  --obsidian-line: rgba(255, 255, 255, 0.12);
+  --bg: #f7f4ee;
+  --surface: #fdfbf7;
+  --raised: #efe9df;
+  --ink: #1f1b16;
+  --secondary: #585046;
+  --muted: #6c6358;
+  --line: rgba(31, 27, 22, 0.09);
+  --line-strong: rgba(31, 27, 22, 0.16);
+  --gold: #b9892d;
+  --gold-dark: #795817;
+  --gold-soft: #f5ecda;
+  --green: #226646;
+  --green-soft: #e6f2ec;
+  --red: #b4392e;
+  --red-soft: #f8e6e4;
+
+  /* Spacing rhythm */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+
+  /* Consolidated radii (4 deliberate values) */
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --radius-pill: 999px;
+
+  /* Control heights */
+  --control-sm: 36px;
+  --control-md: 40px;
+  --control-lg: 44px;
+
+  /* Subtle elevation */
+  --shadow-sm: 0 1px 2px rgba(21, 20, 17, 0.05);
+  --shadow-md: 0 10px 28px rgba(21, 20, 17, 0.1);
+  --shadow-lg: 0 24px 56px rgba(21, 20, 17, 0.24);
+}
+
+/* ============================================================================
+   1. Global Accessibility, Focus, Tabular Numerals & Reduced Motion
+   ============================================================================ */
+
+body {
+  font-family: var(--font-sans);
+  font-size: var(--text-body);
+  color: var(--ink);
+  background: var(--bg);
+  -webkit-font-smoothing: antialiased;
+}
+
+a:focus-visible,
+button:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible,
+[tabindex]:focus-visible {
+  outline: 2px solid var(--gold);
+  outline-offset: 2px;
+}
+
+button:disabled,
+input:disabled,
+select:disabled {
+  cursor: not-allowed;
+}
+
+/* Prevent iOS/iPadOS auto-zoom on inputs across mobile and tablet portrait */
+@media (max-width: 768px) {
+  .customer-catalog-page input,
+  .customer-catalog-page select,
+  .customer-catalog-page textarea,
+  .admin-panel-shell input,
+  .admin-panel-shell select,
+  .admin-panel-shell textarea {
+    font-size: 16px;
+    min-height: var(--control-lg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* ============================================================================
+   2. Customer Portal App Shell (Header, Profile Drawer, Bottom Nav, Categories)
+   ============================================================================ */
+
+.portal-app-header {
+  position: sticky;
+  top: 0;
+  z-index: 45;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: 12px clamp(16px, 3vw, 32px);
+  background: rgba(247, 244, 238, 0.92);
+  backdrop-filter: blur(12px);
+  border-bottom: 1px solid var(--line);
+}
+
+.portal-app-header .portal-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  text-decoration: none;
+  color: var(--ink);
+  min-height: var(--control-md);
+  flex-shrink: 0;
+}
+
+.portal-brand-copy {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.05;
+}
+
+.portal-brand-copy b {
+  font-family: var(--font-serif);
+  font-weight: 500;
+  font-size: 18px;
+  letter-spacing: 0.1em;
+}
+
+.portal-brand-copy small {
+  font-size: 11px;
+  color: var(--muted);
+  margin-top: 2px;
+}
+
+.portal-app-header .portal-nav {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px;
+  background: var(--raised);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-pill);
+}
+
+.portal-app-header .portal-nav a {
+  min-height: 36px;
+  padding: 0 14px;
+  border-radius: var(--radius-pill);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  text-decoration: none;
+  font-size: var(--text-small);
+  font-weight: 500;
+  color: var(--secondary);
+  white-space: nowrap;
+  transition: background-color 0.16s ease, color 0.16s ease;
+}
+
+.portal-app-header .portal-nav a:hover {
+  color: var(--ink);
+}
+
+.portal-app-header .portal-nav a.active {
+  background: var(--obsidian);
+  color: var(--bg);
+}
+
+.portal-profile-trigger {
+  min-height: var(--control-lg);
+  padding: 4px 6px 4px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-pill);
+  background: var(--surface);
+  color: var(--ink);
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  text-align: right;
+  flex-shrink: 0;
+  max-width: 260px;
+  transition: border-color 0.16s ease, background-color 0.16s ease;
+}
+
+.portal-profile-trigger:hover {
+  border-color: var(--line-strong);
+  background: #fff;
+}
+
+.portal-profile-text {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  min-width: 0;
+  line-height: 1.2;
+}
+
+.portal-profile-greeting {
+  font-size: var(--text-small);
+  font-weight: 600;
+  color: var(--ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 150px;
+}
+
+.portal-profile-channel {
+  font-size: var(--text-label);
+  font-weight: 500;
+  color: var(--gold-dark);
+  white-space: nowrap;
+}
+
+.portal-profile-channel.wholesale {
+  color: var(--ink);
+}
+
+.portal-avatar {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: var(--obsidian);
+  color: #f3e4bf;
+  border: 1px solid rgba(185, 137, 45, 0.45);
+  display: inline-grid;
+  place-items: center;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  flex-shrink: 0;
+}
+
+.portal-avatar-lg {
+  width: 54px;
+  height: 54px;
+  font-size: 18px;
+}
+
+/* Profile Drawer */
+.portal-profile-sheet {
+  width: min(420px, 100vw);
+}
+
+.portal-profile-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  padding: var(--space-5);
+}
+
+.portal-profile-hero {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  padding: var(--space-4);
+  border-radius: var(--radius-md);
+  background: var(--bg);
+  border: 1px solid var(--line);
+}
+
+.portal-profile-identity {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  min-width: 0;
+}
+
+.portal-profile-identity small {
+  font-size: var(--text-label);
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+.portal-profile-identity strong {
+  font-family: var(--font-serif);
+  font-size: 22px;
+  font-weight: 500;
+  line-height: 1.15;
+  color: var(--ink);
+  word-break: break-word;
+}
+
+.portal-profile-card {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  overflow: hidden;
+}
+
+.portal-profile-row {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--line);
+}
+
+.portal-profile-row:last-child {
+  border-bottom: 0;
+}
+
+.portal-profile-row svg {
+  width: 17px;
+  height: 17px;
+  color: var(--gold-dark);
+  margin-top: 2px;
+  flex-shrink: 0;
+}
+
+.portal-profile-row > div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.portal-profile-row span {
+  font-size: var(--text-label);
+  color: var(--muted);
+}
+
+.portal-profile-row b {
+  font-size: var(--text-small);
+  font-weight: 500;
+  color: var(--ink);
+  word-break: break-word;
+}
+
+.portal-profile-channel-note {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--muted);
+}
+
+.portal-profile-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: auto;
+}
+
+.portal-profile-orders-link {
+  min-height: 56px;
+  padding: 12px 14px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--line-strong);
+  background: var(--surface);
+  color: var(--ink);
+  text-decoration: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  transition: background-color 0.16s ease, border-color 0.16s ease;
+}
+
+.portal-profile-orders-link:hover {
+  background: var(--raised);
+}
+
+.portal-profile-orders-copy {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.portal-profile-orders-copy svg {
+  width: 18px;
+  height: 18px;
+  color: var(--gold-dark);
+  flex-shrink: 0;
+}
+
+.portal-profile-orders-copy > span {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.portal-profile-orders-copy b {
+  font-size: var(--text-body);
+  font-weight: 600;
+}
+
+.portal-profile-orders-copy small {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.portal-logout-btn {
+  width: 100%;
+  min-height: var(--control-lg);
+  padding: 0 16px;
+  border-radius: var(--radius-sm);
+  border: 1px solid rgba(180, 57, 46, 0.28);
+  background: transparent;
+  color: var(--red);
+  font-size: var(--text-small);
+  font-weight: 600;
+  gap: 8px;
+  transition: background-color 0.16s ease;
+}
+
+.portal-logout-btn:hover:not(:disabled) {
+  background: var(--red-soft);
+}
+
+.portal-logout-btn svg {
+  width: 16px;
+  height: 16px;
+}
+
+/* Category Filter Bar in Customer Catalog */
+.portal-category-bar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  max-width: 1220px;
+  margin: 0 auto var(--space-5);
+  padding: 0 clamp(16px, 3vw, 32px);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.portal-category-bar::-webkit-scrollbar {
+  display: none;
+}
+
+.portal-category-pill {
+  min-height: var(--control-sm);
+  padding: 0 14px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--secondary);
+  font-size: var(--text-small);
+  font-weight: 500;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+.portal-category-pill:hover {
+  border-color: var(--line-strong);
+  color: var(--ink);
+}
+
+.portal-category-pill.active {
+  background: var(--obsidian);
+  border-color: var(--obsidian);
+  color: var(--bg);
+}
+
+/* Catalog card refinements */
+.customer-catalog-intro h1 {
+  font-family: var(--font-serif);
+  font-size: var(--text-display);
+  line-height: 1.06;
+  letter-spacing: -0.025em;
+}
+
+.customer-product-copy p {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.portal-product-card {
+  border-radius: var(--radius-md);
+  border-color: var(--line);
+  box-shadow: var(--shadow-sm);
+}
+
+/* Mobile Bottom Navigation for Customer Portal (<= 640px) */
+.portal-mobile-bottom-nav {
+  display: none;
+}
+
+@media (max-width: 640px) {
+  .customer-catalog-page {
+    padding-bottom: calc(88px + env(safe-area-inset-bottom, 0px));
+  }
+
+  .portal-app-header {
+    padding: calc(10px + env(safe-area-inset-top, 0px)) 14px 10px;
+  }
+
+  .portal-app-header .portal-nav {
+    display: none;
+  }
+
+  .portal-brand-copy small {
+    display: none;
+  }
+
+  .portal-profile-trigger {
+    padding: 4px 5px 4px 10px;
+    gap: 8px;
+  }
+
+  .portal-profile-greeting {
+    max-width: 118px;
+    font-size: 12.5px;
+  }
+
+  .portal-category-pill {
+    min-height: var(--control-lg);
+  }
+
+  .portal-mobile-bottom-nav {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 75;
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    align-items: center;
+    height: calc(64px + env(safe-area-inset-bottom, 0px));
+    padding: 4px 6px env(safe-area-inset-bottom, 0px);
+    background: var(--obsidian);
+    border-top: 1px solid var(--obsidian-line);
+    box-shadow: 0 -6px 20px rgba(15, 14, 12, 0.16);
+  }
+
+  .portal-mobile-bottom-nav a,
+  .portal-mobile-bottom-nav button {
+    position: relative;
+    min-height: 48px;
+    height: 56px;
+    padding: 6px 4px 4px;
+    border: 0;
+    border-radius: var(--radius-sm);
+    background: transparent;
+    color: #a69f94;
+    text-decoration: none;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    font-size: 11px;
+    font-weight: 500;
+  }
+
+  .portal-mobile-bottom-nav svg {
+    width: 19px;
+    height: 19px;
+    stroke-width: 1.75;
+  }
+
+  .portal-mobile-bottom-nav a.active,
+  .portal-mobile-bottom-nav button.active {
+    color: var(--bg);
+  }
+
+  .portal-mobile-bottom-nav a.active svg,
+  .portal-mobile-bottom-nav button.active svg {
+    color: var(--gold);
+  }
+
+  .portal-mobile-bottom-nav a.active::before,
+  .portal-mobile-bottom-nav button.active::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 24px;
+    height: 2px;
+    border-radius: 2px;
+    background: var(--gold);
+  }
+
+  .portal-bottom-icon-wrap {
+    position: relative;
+    display: inline-grid;
+    place-items: center;
+  }
+
+  .portal-bottom-badge {
+    position: absolute;
+    top: -6px;
+    right: -10px;
+    min-width: 18px;
+    height: 18px;
+    padding: 0 4px;
+    border-radius: var(--radius-pill);
+    background: var(--gold);
+    color: var(--obsidian);
+    font-style: normal;
+    font-size: 10px;
+    font-weight: 700;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* Keep floating cart bar above the 64px mobile bottom nav when visible */
+  .portal-cart-fab {
+    bottom: calc(74px + env(safe-area-inset-bottom, 0px));
+  }
+}
+
+/* ============================================================================
+   3. Admin Navigation — Tablet (768px–1024px) Clipping Fix
+   ============================================================================ */
+
+@media (min-width: 641px) and (max-width: 1024px) {
+  .admin-topbar {
+    padding: 0 14px;
+    gap: 10px;
+  }
+
+  .admin-topbar .brand-text small {
+    display: none;
+  }
+
+  .admin-topbar .admin-nav {
+    margin: 0 auto;
+    gap: 2px;
+    overflow-x: visible;
+    flex-shrink: 1;
+  }
+
+  .admin-topbar .admin-nav a {
+    min-height: var(--control-md);
+    padding: 0 9px;
+    gap: 6px;
+    font-size: 12.5px;
+    white-space: nowrap;
+  }
+
+  .admin-topbar .admin-nav a svg {
+    width: 14px;
+    height: 14px;
+  }
+
+  .admin-topbar .admin-shell-user {
+    display: none;
+  }
+
+  .admin-topbar .admin-logout-btn {
+    width: var(--control-md);
+    min-width: var(--control-md);
+    height: var(--control-md);
+    padding: 0;
+    justify-content: center;
+  }
+
+  .admin-topbar .admin-logout-btn span {
+    display: none;
+  }
+}
+
+/* ============================================================================
+   4. Admin Typography, Unslop Grouped Metric Strips & Consistent Hierarchy
+   ============================================================================ */
+
+/* Unified H1 across all admin screens */
+.intel-header h1,
+.page-heading h1,
+.clients-heading h1,
+.sup-header h1,
+.portal-orders-intro h1 {
+  font-family: var(--font-serif);
+  font-size: var(--text-h1);
+  font-weight: 400;
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+  color: var(--ink);
+}
+
+/* Never hide the H1 on mobile /admin/clientes */
+@media (max-width: 640px) {
+  .clients-heading h1 {
+    display: block !important;
+    font-size: 26px;
+    margin: 4px 0 6px;
+  }
+}
+
+/* Grouped KPI strips (fewer nested cards, hairline internal dividers) */
+.intel-kpi-grid,
+.orders-summary-strip,
+.clients-summary-grid,
+.inv-kpi-grid,
+.sup-kpi-grid {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  gap: 0;
+  overflow: hidden;
+  box-shadow: var(--shadow-sm);
+}
+
+.intel-kpi-card,
+.orders-summary-card,
+.clients-summary-card,
+.inv-kpi-card,
+.sup-kpi-card {
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  background: transparent;
+  border-right: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+  padding: 14px 16px;
+}
+
+.intel-kpi-card.is-primary {
+  background: var(--obsidian);
+  color: var(--bg);
+}
+
+.intel-kpi-card b,
+.orders-summary-card b,
+.clients-summary-card b,
+.inv-kpi-card b,
+.sup-kpi-card b {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Consistent panel & card radii across admin */
+.intel-card,
+.orders-list-panel,
+.clients-list-panel,
+.inv-list-panel,
+.sup-list-panel,
+.sup-detail-panel {
+  border-radius: var(--radius-md);
+  border-color: var(--line);
+  box-shadow: var(--shadow-sm);
+}
+
+/* Consistent touch targets on mobile admin controls */
+@media (max-width: 640px) {
+  .intel-period-pill,
+  .orders-filter-chip,
+  .clients-tabs button,
+  .inv-header-actions button,
+  .inv-header-actions a,
+  .sup-header-actions button {
+    min-height: var(--control-lg);
+  }
+}
+
+/* ============================================================================
+   5. Fase 2 — Orders Filter Bar (Unified Surface, Aligned Heights, Periodo)
+   ============================================================================ */
+
+.orders-toolbar {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  padding: 14px 16px;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: end;
+  gap: 12px 16px;
+  box-shadow: var(--shadow-sm);
+}
+
+.orders-channel-tabs {
+  display: inline-grid;
+  grid-template-columns: repeat(3, auto);
+  align-items: center;
+  height: var(--control-md);
+  padding: 3px;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  gap: 2px;
+}
+
+.orders-channel-tabs button {
+  height: 100%;
+  min-height: 32px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--secondary);
+  font-size: var(--text-small);
+  font-weight: 500;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  white-space: nowrap;
+}
+
+.orders-channel-tabs button.active {
+  background: var(--obsidian);
+  color: var(--bg);
+}
+
+.orders-filters {
+  display: grid;
+  grid-template-columns: minmax(200px, 1.5fr) minmax(165px, 0.85fr) auto;
+  align-items: end;
+  gap: 10px;
+  min-width: 0;
+}
+
+.orders-filters .orders-search-wrap {
+  height: var(--control-md);
+  min-height: var(--control-md);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  background: var(--bg);
+  min-width: 0;
+}
+
+.orders-filters .orders-search-wrap svg,
+.inv-list-filters .orders-search-wrap svg {
+  position: static;
+  transform: none;
+  width: 16px;
+  height: 16px;
+  color: var(--muted);
+  flex-shrink: 0;
+}
+
+.orders-filters .orders-search-wrap input {
+  height: 100%;
+  min-height: 0;
+  border: 0;
+  background: transparent;
+  width: 100%;
+  min-width: 0;
+  padding: 0;
+  font-size: var(--text-small);
+}
+
+.orders-filters > select {
+  height: var(--control-md);
+  min-height: var(--control-md);
+  padding: 0 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  background: var(--bg);
+  font-size: var(--text-small);
+  width: 100%;
+  min-width: 0;
+}
+
+.orders-period-group {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.orders-period-label {
+  font-size: var(--text-label);
+  font-weight: 600;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  line-height: 1;
+}
+
+.orders-period-inputs {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(130px, 1fr));
+  gap: 8px;
+}
+
+.orders-period-inputs input[type="date"] {
+  height: var(--control-md);
+  min-height: var(--control-md);
+  padding: 0 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  background: var(--bg);
+  font-size: var(--text-small);
+  width: 100%;
+  min-width: 0;
+}
+
+@media (max-width: 1100px) and (min-width: 641px) {
+  .orders-toolbar {
+    grid-template-columns: 1fr;
+    gap: 12px;
+  }
+
+  .orders-channel-tabs {
+    justify-self: start;
+  }
+
+  .orders-filters {
+    grid-template-columns: minmax(0, 1.2fr) minmax(0, 0.8fr);
+  }
+
+  .orders-period-group {
+    grid-column: 1 / -1;
+  }
+
+  .orders-period-inputs {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 640px) {
+  .orders-toolbar {
+    grid-template-columns: 1fr;
+    padding: 12px;
+    gap: 10px;
+  }
+
+  .orders-channel-tabs {
+    width: 100%;
+    height: var(--control-lg);
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .orders-filters {
+    grid-template-columns: 1fr;
+    gap: 10px;
+  }
+
+  .orders-filters .orders-search-wrap,
+  .orders-filters > select,
+  .orders-period-inputs input[type="date"] {
+    height: var(--control-lg);
+    min-height: var(--control-lg);
+    font-size: 16px;
+  }
+
+  .orders-filters .orders-search-wrap input {
+    font-size: 16px;
+  }
+
+  .orders-period-inputs {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 375px) {
+  .orders-period-inputs {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* ============================================================================
+   6. Fase 3 — Inventory Header Actions, Unified KPI Strip & Product List Surface
+   ============================================================================ */
+
+/* Problema 1: 3 botones superiores con geometría idéntica (grid 3 columnas) */
+.inventory-page .page-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  margin-bottom: 24px;
+}
+
+.inventory-page .page-heading > div:first-child {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.inventory-page .page-actions.inventory-actions {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  width: 588px;
+  max-width: 100%;
+  flex-shrink: 0;
+  margin-top: 0;
+}
+
+.inventory-page .page-actions.inventory-actions > a,
+.inventory-page .page-actions.inventory-actions > button {
+  width: 100%;
+  min-width: 0;
+  height: 48px;
+  min-height: 48px;
+  padding: 0 12px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--line-strong);
+  background: var(--surface);
+  color: var(--ink);
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  font-size: var(--text-small);
+  font-weight: 500;
+  line-height: 1.2;
+  white-space: nowrap;
+  flex: none;
+  transition: background-color 0.16s ease, border-color 0.16s ease;
+}
+
+.inventory-page .page-actions.inventory-actions > a:hover,
+.inventory-page .page-actions.inventory-actions > button:hover:not(:disabled) {
+  background: var(--raised);
+  border-color: var(--line-strong);
+}
+
+.inventory-page .page-actions.inventory-actions > a svg,
+.inventory-page .page-actions.inventory-actions > button svg {
+  width: 20px;
+  height: 20px;
+  padding: 2px;
+  flex-shrink: 0;
+}
+
+.inventory-page .page-actions.inventory-actions > a svg {
+  color: var(--gold-dark);
+}
+
+.inventory-page .page-actions.inventory-actions > button.dark {
+  background: var(--obsidian);
+  border-color: var(--obsidian);
+  color: var(--bg);
+}
+
+.inventory-page .page-actions.inventory-actions > button.dark:hover:not(:disabled) {
+  background: var(--obsidian-soft);
+  border-color: var(--obsidian-soft);
+}
+
+.inventory-stats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  overflow: hidden;
+  margin-bottom: 20px;
+  box-shadow: var(--shadow-sm);
+}
+
+.inventory-stats .stat {
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  background: transparent;
+  min-height: 104px;
+  padding: 16px 18px;
+  border-right: 1px solid var(--line);
+}
+
+.inventory-stats .stat:last-child {
+  border-right: 0;
+}
+
+.inventory-stats .stat > b {
+  font-size: 26px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Problema 2 y 3: Superficie de Productos con padding interno real y alineación de filas */
+.inventory-page .inventory-list.bi-panel {
+  padding: 0;
+  overflow: hidden;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-sm);
+}
+
+.inv-list-toolbar {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  width: 100%;
+  gap: 16px;
+  padding: 20px 20px 18px 20px;
+  margin-bottom: 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.inv-list-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  gap: 12px;
+}
+
+.inv-list-title {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.inv-list-toolbar h2 {
+  margin: 0;
+  font-family: var(--font-serif);
+  font-size: var(--text-h2);
+  font-weight: 400;
+  line-height: 1.15;
+}
+
+.inv-list-count {
+  font-size: var(--text-small);
+  color: var(--muted);
+  line-height: 1.3;
+  font-variant-numeric: tabular-nums;
+}
+
+.inv-refresh-btn {
+  height: var(--control-lg);
+  min-height: var(--control-lg);
+  width: 132px;
+  padding: 0 14px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--ink);
+  font-size: var(--text-small);
+  font-weight: 500;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: background-color 0.16s ease, border-color 0.16s ease;
+}
+
+.inv-refresh-btn:hover:not(:disabled) {
+  background: var(--bg);
+  border-color: var(--ink);
+}
+
+.inv-refresh-btn svg {
+  width: 15px;
+  height: 15px;
+  flex-shrink: 0;
+}
+
+.inv-list-filters {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 248px;
+  align-items: center;
+  width: 100%;
+  gap: 12px;
+  min-width: 0;
+}
+
+.inv-list-filters .orders-search-wrap {
+  height: var(--control-lg);
+  min-height: var(--control-lg);
+  max-width: none;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 14px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  background: var(--bg);
+  min-width: 0;
+  width: 100%;
+}
+
+.inv-list-filters .orders-search-wrap input {
+  flex: 1 1 auto;
+  height: 100%;
+  min-height: 0;
+  border: 0;
+  background: transparent;
+  width: 100%;
+  min-width: 0;
+  padding: 0;
+  font-size: var(--text-body);
+}
+
+.inv-list-filters select {
+  height: var(--control-lg);
+  min-height: var(--control-lg);
+  padding: 0 16px 0 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  background-color: var(--bg);
+  background-image: none;
+  font-size: var(--text-small);
+  line-height: 42px;
+  vertical-align: middle;
+  width: 100%;
+  min-width: 0;
+}
+
+.inventory-page .inv-workspace {
+  padding: 16px 20px 20px 20px;
+}
+
+.inventory-page .inv-cards-list {
+  gap: 12px;
+}
+
+@media (max-width: 1120px) {
+  .inventory-page .page-heading {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 16px;
+  }
+
+  .inventory-page .page-actions.inventory-actions {
+    width: 100%;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 980px) {
+  .inventory-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .inventory-stats .stat {
+    border-bottom: 1px solid var(--line);
+  }
+
+  .inventory-stats .stat:nth-child(2n) {
+    border-right: 0;
+  }
+
+  .inventory-stats .stat:nth-last-child(-n + 2) {
+    border-bottom: 0;
+  }
+
+  .inv-list-toolbar {
+    padding: 18px 18px 16px 18px;
+  }
+
+  .inventory-page .inv-workspace {
+    padding: 14px 18px 18px 18px;
+  }
+
+  .inv-list-filters {
+    grid-template-columns: minmax(0, 1fr) 220px;
+  }
+}
+
+@media (max-width: 640px) {
+  .inventory-page .page-heading {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 16px;
+  }
+
+  .inventory-page .page-actions.inventory-actions {
+    width: 100%;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+    margin-top: 0;
+  }
+
+  .inventory-page .page-actions.inventory-actions > button.dark {
+    grid-column: 1 / -1;
+  }
+
+  .inventory-stats .stat {
+    padding: 13px 14px;
+    min-height: 92px;
+  }
+
+  .inventory-stats .stat > b {
+    font-size: 21px;
+  }
+
+  .inv-list-toolbar {
+    padding: 16px 16px 14px 16px;
+    gap: 12px;
+  }
+
+  .inventory-page .inv-workspace {
+    padding: 14px 16px 16px 16px;
+  }
+
+  .inv-refresh-btn {
+    width: auto;
+    min-width: 112px;
+    height: var(--control-lg);
+    min-height: var(--control-lg);
+    padding: 0 12px;
+  }
+
+  .inv-list-filters {
+    grid-template-columns: 1fr;
+    gap: 10px;
+  }
+
+  .inv-list-filters .orders-search-wrap input,
+  .inv-list-filters select {
+    font-size: 16px;
+  }
+}
+
+@media (max-width: 360px) {
+  .inv-list-head {
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+
+  .inv-refresh-btn {
+    width: 100%;
+  }
+}
+
+/* ============================================================================
+   7. Fase 4 — Clients & Invitations Visual Composition
+   ============================================================================ */
+
+.clients-workspace {
+  gap: 20px;
+}
+
+.customer-detail {
+  padding: 22px;
+  gap: 18px;
+}
+
+.customer-detail-grid {
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  gap: 0;
+  overflow: hidden;
+}
+
+.customer-detail-grid > div {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  padding: 12px 14px;
+  border-right: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+}
+
+.customer-detail-grid > div:nth-child(2n) {
+  border-right: 0;
+}
+
+.customer-detail-grid > div:nth-last-child(-n + 2) {
+  border-bottom: 0;
+}
+
+/* Invitations Desktop Explicit 6-Column Grid */
+.invitation-list .invitation-grid-row {
+  display: grid;
+  grid-template-columns: minmax(210px, 1.8fr) minmax(105px, 0.85fr) minmax(110px, 0.9fr) minmax(110px, 0.9fr) minmax(100px, 0.8fr) minmax(115px, 0.85fr);
+  align-items: center;
+  gap: 14px 16px;
+  padding: 16px 18px;
+}
+
+.invitation-grid-row .invite-col,
+.invitation-grid-row .invite-date {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  min-width: 0;
+}
+
+.invitation-grid-row .invite-col-label,
+.invitation-grid-row .invite-date small {
+  font-size: var(--text-label);
+  color: var(--muted);
+  font-weight: 500;
+  line-height: 1.1;
+}
+
+.invitation-grid-row .invite-col-actions {
+  align-items: flex-end;
+}
+
+.invitation-grid-row .revoke-invite {
+  min-height: 36px;
+  padding: 0 12px;
+  border-radius: var(--radius-sm);
+  border: 1px solid rgba(180, 57, 46, 0.28);
+  background: transparent;
+  color: var(--red);
+  font-size: 12.5px;
+  font-weight: 500;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+.invitation-grid-row .revoke-invite:hover:not(:disabled) {
+  background: var(--red-soft);
+}
+
+@media (max-width: 980px) {
+  .invitation-list .invitation-grid-row {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 12px;
+    padding: 16px;
+  }
+
+  .invitation-grid-row .invite-recipient {
+    grid-column: 1 / 3;
+  }
+
+  .invitation-grid-row .invite-col-channel {
+    grid-column: 3 / 4;
+    align-items: flex-end;
+  }
+
+  .invitation-grid-row .invite-col-actions {
+    grid-column: 1 / -1;
+    align-items: stretch;
+    padding-top: 8px;
+    border-top: 1px solid var(--line);
+  }
+
+  .invitation-grid-row .invite-col-actions .invite-col-label {
+    display: none;
+  }
+
+  .invitation-grid-row .revoke-invite {
+    width: 100%;
+    min-height: var(--control-lg);
+  }
+
+  .invitation-grid-row .revoke-invite span {
+    display: inline;
+  }
+}
+
+@media (max-width: 640px) {
+  .invitation-list .invitation-grid-row {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 12px 10px;
+    padding: 14px;
+  }
+
+  .invitation-grid-row .invite-recipient {
+    grid-column: 1 / -1;
+  }
+
+  .invitation-grid-row .invite-col-channel {
+    grid-column: 1 / -1;
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+  }
+}
+
+/* ============================================================================
+   8. Fase 5 — New Invitation Modal Layout & Scroll Safety
+   ============================================================================ */
+
+.invite-overlay {
+  padding: 20px;
+  align-items: center;
+  justify-content: center;
+}
+
+.invitation-modal {
+  width: min(540px, 100%);
+  max-height: min(90dvh, 740px);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  box-shadow: var(--shadow-lg);
+}
+
+.invite-modal-head {
+  flex-shrink: 0;
+  padding: 20px 24px 16px;
+  border-bottom: 1px solid var(--line);
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.invite-modal-head h2 {
+  font-family: var(--font-serif);
+  font-size: 24px;
+  margin: 4px 0;
+}
+
+.invite-form {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 18px 24px 28px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.invite-form fieldset {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  flex-shrink: 0;
+}
+
+.invite-form fieldset legend {
+  font-size: var(--text-small);
+  font-weight: 600;
+  color: var(--ink);
+  margin-bottom: 10px;
+  padding: 0;
+}
+
+.invite-channel-options {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.invite-channel-options button {
+  position: relative;
+  min-height: 112px;
+  height: auto;
+  padding: 14px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--line-strong);
+  background: var(--bg);
+  text-align: left;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: flex-start;
+  gap: 6px;
+  overflow: visible;
+}
+
+.invite-channel-options button.active {
+  border-color: var(--obsidian);
+  background: var(--surface);
+  box-shadow: 0 0 0 1px var(--obsidian);
+}
+
+.invite-form > label {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: var(--text-small);
+  font-weight: 500;
+  color: var(--ink);
+  flex-shrink: 0;
+}
+
+.invite-form > label input,
+.invite-form > label select {
+  width: 100%;
+  min-height: var(--control-lg);
+  height: var(--control-lg);
+  padding: 0 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  background: var(--bg);
+  color: var(--ink);
+  font-size: var(--text-body);
+}
+
+.invitation-modal > footer {
+  flex-shrink: 0;
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  background: var(--surface);
+  border-top: 1px solid var(--line);
+  padding: 14px 24px;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+}
+
+.invitation-modal > footer button {
+  min-height: var(--control-lg);
+  padding: 0 18px;
+  border-radius: var(--radius-sm);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  font-size: var(--text-small);
+  font-weight: 600;
+}
+
+@media (max-width: 640px) {
+  .invite-overlay {
+    padding: 0;
+    align-items: stretch;
+  }
+
+  .invitation-modal {
+    width: 100%;
+    height: 100dvh;
+    max-height: 100dvh;
+    border-radius: 0;
+  }
+
+  .invite-modal-head {
+    padding: calc(16px + env(safe-area-inset-top, 0px)) 16px 14px;
+  }
+
+  .invite-form {
+    padding: 16px 16px 28px;
+  }
+
+  .invite-form > label input,
+  .invite-form > label select {
+    font-size: 16px;
+  }
+
+  .invitation-modal > footer {
+    padding: 12px 16px calc(12px + env(safe-area-inset-bottom, 0px));
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+@media (max-width: 390px) {
+  .invite-channel-options {
+    grid-template-columns: 1fr;
+  }
+
+  .invite-channel-options button {
+    min-height: auto;
+  }
+}
+
+/* ============================================================================
+   9. Catalog Card Compaction & Volume Pricing Summary (Desktop + Mobile)
+   ============================================================================ */
+
+.portal-product-card {
+  min-height: 0;
+}
+
+.portal-product-card .customer-product-copy {
+  padding: 14px 14px 16px;
+  gap: 0;
+}
+
+.portal-product-card .customer-product-copy h2 {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  line-height: 1.25;
+}
+
+.portal-product-card .portal-card-description {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  margin-bottom: 10px;
+}
+
+.portal-product-card .portal-tiers--card {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  margin: 8px 0 0;
+  padding: 0;
+  border-top: 0;
+}
+
+.portal-product-card .portal-tiers--card > div {
+  min-height: 46px;
+  padding: 7px 6px;
+  border-radius: var(--radius-sm);
+  background: var(--raised);
+  border: 1px solid transparent;
+  box-shadow: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  text-align: center;
+}
+
+.portal-product-card .portal-tiers--card > div.is-active {
+  background: var(--gold-soft);
+  border-color: rgba(185, 137, 45, 0.45);
+}
+
+.portal-product-card .portal-tiers--card span {
+  font-size: 12px;
+  line-height: 1.1;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.portal-product-card .portal-tiers--card > div.is-active span {
+  color: var(--gold-dark);
+  font-weight: 600;
+}
+
+.portal-product-card .portal-tiers--card b {
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.15;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.portal-tiers-mobile-summary {
+  display: none;
+}
+
+/* Compact quick quantity buttons inside "Ver producto" modal */
+.portal-detail-section .portal-quick-qty {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(68px, 1fr));
+  gap: 8px;
+  margin: 0;
+}
+
+.portal-detail-section .portal-quick-qty button {
+  min-height: 42px;
+  height: 42px;
+  border-radius: var(--radius-sm);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+@media (max-width: 430px) {
+  .portal-product-card .portal-tiers--card {
+    display: none;
+  }
+
+  .portal-tiers-mobile-summary {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-top: 8px;
+    padding: 8px 10px;
+    border-radius: var(--radius-sm);
+    background: var(--raised);
+    font-size: 12.5px;
+    color: var(--secondary);
+  }
+
+  .portal-tiers-mobile-summary span {
+    font-weight: 500;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .portal-tiers-mobile-summary button {
+    border: 0;
+    background: transparent;
+    padding: 4px 2px;
+    min-height: 32px;
+    color: var(--gold-dark);
+    font-size: 12.5px;
+    font-weight: 600;
+    text-decoration: underline;
+    text-underline-offset: 2px;
+    white-space: nowrap;
+  }
+}
+
+/* ============================================================================
+   10. Indefinite Invitations & Reissue / Replace Controls (Clients + Invitations)
+   ============================================================================ */
+
+.customer-access-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.customer-reissue-btn {
+  min-height: 36px;
+  padding: 0 12px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--line-strong);
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 12.5px;
+  font-weight: 500;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+.customer-reissue-btn:hover {
+  background: var(--raised);
+}
+
+.customer-reissue-btn svg {
+  width: 14px;
+  height: 14px;
+  color: var(--gold-dark);
+}
+
+.invite-actions-group {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.invitation-grid-row .reissue-invite {
+  min-height: 36px;
+  padding: 0 12px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--line-strong);
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 12.5px;
+  font-weight: 500;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+.invitation-grid-row .reissue-invite:hover {
+  background: var(--raised);
+}
+
+.invitation-grid-row .reissue-invite svg {
+  width: 14px;
+  height: 14px;
+  color: var(--gold-dark);
+}
+
+.invite-indefinite-note {
+  margin: -6px 0 0;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--gold-dark);
+}
+
+.invite-channel-warning {
+  padding: 12px 14px;
+  border-radius: var(--radius-sm);
+  background: var(--red-soft);
+  border: 1px solid rgba(180, 57, 46, 0.3);
+  color: var(--red);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.invite-channel-warning p {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.invite-confirm-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12.5px;
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.invite-confirm-check input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+  min-height: 18px;
+  flex-shrink: 0;
+}
+
+.reissue-prefill-box {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 10px 14px;
+  padding: 12px 14px;
+  border-radius: var(--radius-sm);
+  background: var(--bg);
+  border: 1px solid var(--line);
+}
+
+.reissue-prefill-box > div,
+.reissue-success-meta > div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.reissue-prefill-box small,
+.reissue-success-meta small {
+  font-size: var(--text-label);
+  color: var(--muted);
+}
+
+.reissue-prefill-box b,
+.reissue-success-meta b {
+  font-size: var(--text-small);
+  color: var(--ink);
+  word-break: break-word;
+}
+
+.reissue-success-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.reissue-success-meta {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: var(--radius-sm);
+  background: var(--bg);
+  border: 1px solid var(--line);
+}
+
+.reissue-url-box {
+  padding: 12px;
+  border-radius: var(--radius-sm);
+  background: var(--raised);
+  border: 1px solid var(--line-strong);
+  overflow-wrap: anywhere;
+}
+
+.reissue-url-box code {
+  font-size: 12.5px;
+  color: var(--ink);
+}
+
+.reissue-share-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.reissue-share-actions button,
+.reissue-whatsapp-btn {
+  min-height: var(--control-lg);
+  padding: 0 14px;
+  border-radius: var(--radius-sm);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  font-size: var(--text-small);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.reissue-whatsapp-btn {
+  background: var(--green);
+  color: #fff;
+  border: 1px solid var(--green);
+}
+
+.reissue-whatsapp-btn:hover {
+  opacity: 0.92;
+}
+
+@media (max-width: 980px) {
+  .invite-actions-group {
+    width: 100%;
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+    gap: 8px;
+  }
+
+  .invitation-grid-row .reissue-invite {
+    width: 100%;
+    min-height: var(--control-lg);
+  }
+
+  .invitation-grid-row .reissue-invite span {
+    display: inline;
+  }
+}
+
+@media (max-width: 640px) {
+  .customer-access-actions {
+    width: 100%;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+
+  .customer-access-actions button {
+    min-height: var(--control-lg);
+  }
+
+  .reissue-success-meta {
+    grid-template-columns: 1fr;
+  }
+
+  .reissue-share-actions {
+    grid-template-columns: 1fr;
+  }
+}

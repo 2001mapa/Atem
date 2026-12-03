@@ -10,3 +10,4 @@ out
 *.tsbuildinfo
 .review-*
 .transcription/
+/outputs/

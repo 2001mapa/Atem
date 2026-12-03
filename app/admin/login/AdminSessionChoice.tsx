@@ -40,32 +40,47 @@ export default function AdminSessionChoice({
   };
 
   return (
-    <section className="portal-invitation-card admin-session-card" aria-label="Sesión administrativa activa">
-      <div className="portal-invite-icon">
-        <ShieldCheck />
+    <section
+      className="access-panel access-panel--session"
+      aria-label="Sesión administrativa activa"
+      aria-busy={pending}
+    >
+      <div className="access-session-top">
+        <div className="access-status-icon" aria-hidden="true">
+          <ShieldCheck />
+        </div>
+        <div>
+          <span className="access-panel__kicker">Sesión activa</span>
+          <h2>Acceso verificado</h2>
+        </div>
       </div>
-      <span className="kicker">Sesión detectada</span>
-      <h1>Ya hay una sesión administrativa activa en este dispositivo.</h1>
-      <p>
-        Conectado como <b>{fullName}</b> ({ROLE_LABELS[role] ?? role}). Elige si deseas entrar al
-        panel o iniciar sesión con otra cuenta.
-      </p>
+
+      <div className="access-session-identity">
+        <div className="access-session-identity__row">
+          <span>Cuenta</span>
+          <b>{fullName}</b>
+        </div>
+        <div className="access-session-identity__row">
+          <span>Rol</span>
+          <span className="access-session-role">{ROLE_LABELS[role] ?? role}</span>
+        </div>
+      </div>
 
       {error && (
-        <div className="portal-form-error" role="alert">
+        <div className="access-alert access-alert--error" role="alert">
           {error}
         </div>
       )}
 
-      <div className="admin-session-actions">
-        <Link href={nextPath} className="admin-session-primary">
+      <div className="access-session-actions">
+        <Link href={nextPath} className="access-btn-primary">
           <span>Continuar al panel</span>
           <ArrowRight aria-hidden="true" />
         </Link>
 
         <button
           type="button"
-          className="admin-session-secondary"
+          className="access-btn-secondary"
           disabled={pending}
           onClick={() => void handleSwitchAccount()}
         >
@@ -74,8 +89,10 @@ export default function AdminSessionChoice({
         </button>
       </div>
 
-      <div className="admin-login-footer">
-        <Link href="/">Volver al inicio</Link>
+      <div className="access-panel__footer">
+        <Link href="/" className="access-back-link">
+          Volver al inicio
+        </Link>
       </div>
     </section>
   );

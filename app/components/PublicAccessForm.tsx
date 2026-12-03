@@ -22,25 +22,25 @@ export default function PublicAccessForm() {
   };
 
   return (
-    <form className="public-invite-form" onSubmit={handleSubmit} noValidate>
-      <label htmlFor="public-invitation-input">
+    <form className="atem-home__form" onSubmit={handleSubmit} noValidate>
+      <label htmlFor="public-invitation-input" className="atem-sr-only">
         Enlace o código de invitación
-        <div className="public-invite-input-wrap">
-          <KeyRound aria-hidden="true" />
-          <input
-            id="public-invitation-input"
-            type="text"
-            autoComplete="off"
-            spellCheck={false}
-            value={input}
-            onChange={(event) => {
-              setInput(event.target.value);
-              if (error) setError("");
-            }}
-            placeholder="Pega tu enlace o código de invitación"
-          />
-        </div>
       </label>
+      <div className="atem-home__input-wrap">
+        <KeyRound aria-hidden="true" />
+        <input
+          id="public-invitation-input"
+          type="text"
+          autoComplete="off"
+          spellCheck={false}
+          value={input}
+          onChange={(event) => {
+            setInput(event.target.value);
+            if (error) setError("");
+          }}
+          placeholder="Enlace o código de invitación"
+        />
+      </div>
 
       {error && (
         <div className="portal-form-error" role="alert">
@@ -48,8 +48,8 @@ export default function PublicAccessForm() {
         </div>
       )}
 
-      <button type="submit" className="public-client-cta" disabled={pending || !input.trim()}>
-        <span>{pending ? "Abriendo invitación…" : "Abrir invitación"}</span>
+      <button type="submit" className="atem-home__submit" disabled={pending || !input.trim()}>
+        <span>{pending ? "Abriendo catálogo…" : "Abrir catálogo"}</span>
         <ArrowRight aria-hidden="true" />
       </button>
     </form>

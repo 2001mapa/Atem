@@ -153,8 +153,17 @@ Nunca se presentará “dinero libre” sin mostrar el desglose que lo produce.
 
 ## Permisos de API
 
-Después del esquema y las funciones RPC se debe ejecutar `202612020003_api_grants.sql`.
+Después del esquema y las funciones RPC se debe ejecutar `202612020003_api_grants.sql` y la migración de endurecimiento `202612020007_harden_privileges.sql`.
 La migración concede acceso completo únicamente a `service_role`, que permanece en el
 backend, y limita al rol `authenticated` a consultar `profiles` para resolver su rol y
-organización. No se conceden permisos directos de tablas a `anon`.
+organización. No se conceden permisos directos de tablas a `PUBLIC` ni a `anon`.
+
+## Protección CSRF y validación de `Origin`
+
+- Las cookies de sesión actuales (`atem_portal_session` y las cookies SSR de Supabase) utilizan `SameSite=Lax`, lo que impide su envío automático en solicitudes `POST` cross-site en navegadores modernos.
+- Los endpoints JSON mutables exigen además `Content-Type: application/json` (respondiendo HTTP `415` ante `text/plain`, `multipart/form-data`, `application/x-www-form-urlencoded` o cabecera ausente; `POST /api/portal/cart/submit` permite body vacío y exige JSON si incluye payload).
+- La validación explícita de la cabecera `Origin` queda pendiente hasta definir la lista definitiva de dominios de producción y preview (Vercel / dominio propio).
+- Debe implementarse antes de habilitar cualquier integración cross-origin.
+- Nunca debe confiarse ciegamente en `X-Forwarded-Host` para construir la lista de orígenes permitidos.
+- Esta validación de `Origin` se registra como defensa adicional en profundidad pendiente, no como corrección de un bypass confirmado.
 

@@ -1,5 +1,6 @@
 import "server-only";
 import { createHmac, randomBytes } from "node:crypto";
+import { buildInvitationUrl } from "./url";
 
 function tokenSecret() {
   const secret = process.env.INVITATION_TOKEN_SECRET;
@@ -22,12 +23,10 @@ export function isValidTokenFormat(token: string) {
 }
 
 export function invitationUrl(token: string, requestOrigin?: string) {
-  if (requestOrigin) {
-    return new URL(`/invitacion/${token}`, requestOrigin).toString();
-  }
-
-  const configured = process.env.NEXT_PUBLIC_SITE_URL;
-  const vercelHost = process.env.VERCEL_PROJECT_PRODUCTION_URL;
-  const baseUrl = configured ?? (vercelHost ? `https://${vercelHost}` : "http://localhost:3000");
-  return new URL(`/invitacion/${token}`, baseUrl).toString();
+  return buildInvitationUrl(token, {
+    configuredSiteUrl: process.env.NEXT_PUBLIC_SITE_URL,
+    vercelProductionHost: process.env.VERCEL_PROJECT_PRODUCTION_URL,
+    requestOrigin,
+    nodeEnv: process.env.NODE_ENV,
+  });
 }

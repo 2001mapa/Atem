@@ -6,7 +6,7 @@ export type PortalCartItemDTO = {
   productId: string;
   sku: string;
   name: string;
-  imageUrl: string;
+  imageUrl: string | null;
   quantity: number;
   unitPrice: number;
   lineTotal: number;
@@ -107,7 +107,7 @@ export async function loadPortalCart(session: PortalSession): Promise<PortalCart
     .map((item) => item.product_id)
     .filter((id): id is string => Boolean(id));
 
-  const productMap = new Map<string, { imageUrl: string; available: number; wholesaleMinimum: number }>();
+  const productMap = new Map<string, { imageUrl: string | null; available: number; wholesaleMinimum: number }>();
 
   if (productIds.length > 0) {
     const { data: prodRows, error: prodError } = await admin
@@ -126,7 +126,7 @@ export async function loadPortalCart(session: PortalSession): Promise<PortalCart
         : row.inventory_balances;
       const available = Math.max(0, (balance?.on_hand ?? 0) - (balance?.reserved ?? 0));
       productMap.set(row.id, {
-        imageUrl: row.image_url || "/products/aretes-aura.png",
+        imageUrl: row.image_url || null,
         available,
         wholesaleMinimum: row.wholesale_minimum,
       });
@@ -141,7 +141,7 @@ export async function loadPortalCart(session: PortalSession): Promise<PortalCart
         productId: item.product_id,
         sku: item.sku_snapshot,
         name: item.name_snapshot,
-        imageUrl: info?.imageUrl ?? "/products/aretes-aura.png",
+        imageUrl: info?.imageUrl ?? null,
         quantity: item.quantity,
         unitPrice: Number(item.unit_price),
         lineTotal: Number(item.line_total),

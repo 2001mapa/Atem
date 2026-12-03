@@ -1,13 +1,9 @@
 import { NextResponse } from "next/server";
+import { isAllowedJsonRequest } from "@/lib/http/request-security";
+import { isPlainObject, parseUuid } from "@/lib/http/validation";
 import { getPortalSession } from "@/lib/portal/session";
 import { mapPortalRpcError } from "@/lib/portal/cart";
 import { createAdminSupabaseClient } from "@/lib/supabase/admin";
-
-const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
-type SubmitBody = {
-  orderId?: string;
-};
 
 type SubmittedOrderRow = {
   order_id: string;
@@ -30,13 +26,28 @@ export async function POST(request: Request) {
   let expectedOrderId: string | null = null;
   try {
     const rawText = await request.text();
-    if (rawText.trim()) {
-      const body = JSON.parse(rawText) as SubmitBody;
-      if (body.orderId) {
-        if (!UUID_REGEX.test(body.orderId)) {
+    const hasBody = rawText.trim().length > 0;
+    // Este endpoint permite envío con body vacío (sin Content-Type obligatorio) para confirmar
+    // el carrito activo de la sesión; si el cliente incluye body (ej. { orderId }), exige application/json.
+    if (
+      !isAllowedJsonRequest(request.headers.get("content-type"), {
+        allowEmptyBody: true,
+        hasBody,
+      })
+    ) {
+      return NextResponse.json({ error: "UNSUPPORTED_MEDIA_TYPE" }, { status: 415 });
+    }
+    if (hasBody) {
+      const parsed: unknown = JSON.parse(rawText);
+      if (!isPlainObject(parsed)) {
+        return NextResponse.json({ error: "INVALID_JSON" }, { status: 400 });
+      }
+      if (parsed.orderId !== undefined && parsed.orderId !== null && parsed.orderId !== "") {
+        const validOrderId = parseUuid(parsed.orderId);
+        if (!validOrderId) {
           return NextResponse.json({ error: "INVALID_ORDER_ID" }, { status: 400 });
         }
-        expectedOrderId = body.orderId;
+        expectedOrderId = validOrderId;
       }
     }
   } catch {
@@ -65,10 +76,17 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "PORTAL_CART_ERROR" }, { status: 500 });
   }
 
+  const { data: orderItems } = await admin
+    .from("order_items")
+    .select("sku_snapshot, name_snapshot, quantity, unit_price, line_total")
+    .eq("order_id", submitted.order_id)
+    .order("name_snapshot", { ascending: true });
+
   return NextResponse.json({
     order: {
       id: submitted.order_id,
       orderNumber: Number(submitted.order_number),
+      customerName: session.customerName,
       channel: submitted.channel,
       status: submitted.status,
       subtotal: Number(submitted.subtotal),
@@ -76,6 +94,13 @@ export async function POST(request: Request) {
       shipping: Number(submitted.shipping_total),
       total: Number(submitted.total),
       reservationExpiresAt: submitted.reservation_expires_at,
+      items: (orderItems ?? []).map((item) => ({
+        sku: item.sku_snapshot,
+        name: item.name_snapshot,
+        quantity: item.quantity,
+        unitPrice: Number(item.unit_price),
+        lineTotal: Number(item.line_total),
+      })),
     },
   });
 }

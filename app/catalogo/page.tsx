@@ -3,6 +3,7 @@ import { Truck } from "lucide-react";
 import { getPortalSession } from "@/lib/portal/session";
 import { createAdminSupabaseClient } from "@/lib/supabase/admin";
 import PortalCatalogClient, { type PortalCatalogProduct } from "./PortalCatalogClient";
+import PortalShellHeader from "./PortalShellHeader";
 
 export const dynamic = "force-dynamic";
 
@@ -68,14 +69,14 @@ export default async function CustomerCatalogPage() {
           sku: product.sku,
           name: product.name,
           description: product.description,
-          imageUrl: product.image_url || "/products/aretes-aura.png",
+          imageUrl: product.image_url || null,
           categoryName: category?.name ?? "ATEM",
           price: Number(product.retail_price),
           available: Math.max(0, (balance?.on_hand ?? 0) - (balance?.reserved ?? 0)),
           wholesaleMinimum: null,
           tiers: [],
         };
-      });
+      }).filter((item) => item.available > 0);
     }
   } else {
     const { data, error } = await admin
@@ -115,32 +116,26 @@ export default async function CustomerCatalogPage() {
           sku: product.sku,
           name: product.name,
           description: product.description,
-          imageUrl: product.image_url || "/products/aretes-aura.png",
+          imageUrl: product.image_url || null,
           categoryName: category?.name ?? "ATEM",
           price: Number(product.wholesale_price),
           available: Math.max(0, (balance?.on_hand ?? 0) - (balance?.reserved ?? 0)),
           wholesaleMinimum: product.wholesale_minimum,
           tiers,
         };
-      });
+      }).filter((item) => item.available > 0);
     }
   }
 
   return (
     <main className="customer-catalog-page">
-      <header className="customer-catalog-header">
-        <div className="portal-brand">
-          <span className="portal-brand-emblem" />
-          <span>
-            <b>ATEM</b>
-            <small>Oro laminado</small>
-          </span>
-        </div>
-        <div className="customer-session-badge">
-          <span>Hola, {session.customerName}</span>
-          <b>{channel === "retail" ? "Precios al detal" : "Precios mayoristas"}</b>
-        </div>
-      </header>
+      <PortalShellHeader
+        customerName={session.customerName}
+        channel={channel}
+        customerPhone={session.customerPhone}
+        customerEmail={session.customerEmail}
+        expiresAt={session.expiresAt}
+      />
 
       {channel === "retail" && (
         <div className="portal-retail-banner">

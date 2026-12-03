@@ -1,5 +1,17 @@
 import { NextResponse } from "next/server";
 import { requireAdmin } from "@/lib/auth/admin";
+import {
+  ACTIVE_CUSTOMER_ORDER_STATUSES,
+  computeCustomerFinancials,
+  sumPaymentsByOrder,
+} from "@/lib/customers/metrics";
+import { isJsonContentType } from "@/lib/http/request-security";
+import {
+  isPlainObject,
+  parseOptionalEmail,
+  parseOptionalString,
+  parseRequiredString,
+} from "@/lib/http/validation";
 import { createAdminSupabaseClient } from "@/lib/supabase/admin";
 
 type CustomerRow = {
@@ -27,19 +39,9 @@ type OrderRow = {
 type PaymentRow = {
   order_id: string;
   amount: number | string;
+  status?: string | null;
+  reversed_at?: string | null;
 };
-
-type CreateCustomerBody = {
-  full_name?: string;
-  fullName?: string;
-  phone?: string | null;
-  email?: string | null;
-  channel?: "retail" | "wholesale";
-  notes?: string | null;
-};
-
-const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-const VALID_SALE_STATUSES = ["confirmed", "preparing", "ready", "delivered"] as const;
 
 function authStatus(error: string | null) {
   if (error === "SUPABASE_NOT_CONFIGURED") return 503;
@@ -86,11 +88,18 @@ export async function GET(request: Request) {
       .from("orders")
       .select("id, customer_id, status, total, created_at")
       .eq("organization_id", identity.organizationId)
-      .in("status", [...VALID_SALE_STATUSES]),
-    admin
-      .from("payments")
-      .select("order_id, amount")
-      .eq("organization_id", identity.organizationId),
+      .in("status", [...ACTIVE_CUSTOMER_ORDER_STATUSES]),
+    (async () => {
+      const full = await admin
+        .from("payments")
+        .select("order_id, amount, status, reversed_at")
+        .eq("organization_id", identity.organizationId);
+      if (!full.error) return full;
+      return admin
+        .from("payments")
+        .select("order_id, amount")
+        .eq("organization_id", identity.organizationId);
+    })(),
   ]);
 
   if (customersRes.error || ordersRes.error || paymentsRes.error) {
@@ -101,48 +110,14 @@ export async function GET(request: Request) {
   const allOrders = (ordersRes.data ?? []) as OrderRow[];
   const allPayments = (paymentsRes.data ?? []) as PaymentRow[];
 
-  const paidByOrder = new Map<string, number>();
-  for (const payment of allPayments) {
-    paidByOrder.set(
-      payment.order_id,
-      (paidByOrder.get(payment.order_id) ?? 0) + Number(payment.amount || 0)
-    );
-  }
+  const paidByOrder = sumPaymentsByOrder(allPayments);
 
-  const statsByCustomer = new Map<
-    string,
-    { ordersCount: number; totalPurchased: number; receivable: number; lastPurchaseAt: string | null }
-  >();
-
-  let identifiedSales = 0;
-  let identifiedOrderCount = 0;
-  let pendingReceivable = 0;
-
+  const ordersByCustomer = new Map<string, OrderRow[]>();
   for (const order of allOrders) {
     if (!order.customer_id) continue;
-    const orderTotal = Number(order.total || 0);
-    const paid = paidByOrder.get(order.id) ?? 0;
-    const orderReceivable = Math.max(0, orderTotal - paid);
-
-    identifiedSales += orderTotal;
-    identifiedOrderCount += 1;
-    pendingReceivable += orderReceivable;
-
-    const current = statsByCustomer.get(order.customer_id) ?? {
-      ordersCount: 0,
-      totalPurchased: 0,
-      receivable: 0,
-      lastPurchaseAt: null,
-    };
-
-    current.ordersCount += 1;
-    current.totalPurchased += orderTotal;
-    current.receivable += orderReceivable;
-    if (!current.lastPurchaseAt || new Date(order.created_at) > new Date(current.lastPurchaseAt)) {
-      current.lastPurchaseAt = order.created_at;
-    }
-
-    statsByCustomer.set(order.customer_id, current);
+    const list = ordersByCustomer.get(order.customer_id);
+    if (list) list.push(order);
+    else ordersByCustomer.set(order.customer_id, [order]);
   }
 
   const thirtyDaysAgo = Date.now() - 30 * 86_400_000;
@@ -151,6 +126,12 @@ export async function GET(request: Request) {
   let activeCustomers = 0;
   let newThisPeriod = 0;
   let repeatCustomers = 0;
+  let identifiedSales = 0;
+  let identifiedOrderCount = 0;
+  let pendingReceivable = 0;
+  let pendingOrdersCount = 0;
+  let pendingOrdersTotal = 0;
+  let totalPaid = 0;
 
   const enriched = allCustomers.map((customer) => {
     if (customer.channel === "retail") retailCustomers += 1;
@@ -158,14 +139,20 @@ export async function GET(request: Request) {
     if (customer.active) activeCustomers += 1;
     if (new Date(customer.created_at).getTime() >= thirtyDaysAgo) newThisPeriod += 1;
 
-    const stats = statsByCustomer.get(customer.id);
-    const ordersCount = stats?.ordersCount ?? 0;
-    const totalPurchased = stats?.totalPurchased ?? 0;
-    const receivable = stats?.receivable ?? 0;
-    const averageTicket = ordersCount > 0 ? Math.round(totalPurchased / ordersCount) : 0;
-    const lastPurchaseAt = stats?.lastPurchaseAt ?? customer.last_purchase_at;
+    const financials = computeCustomerFinancials(
+      ordersByCustomer.get(customer.id) ?? [],
+      paidByOrder,
+      customer.last_purchase_at
+    );
 
-    if (ordersCount >= 2) repeatCustomers += 1;
+    identifiedSales += financials.confirmedSalesTotal;
+    identifiedOrderCount += financials.confirmedOrdersCount;
+    pendingReceivable += financials.outstandingBalance;
+    pendingOrdersCount += financials.pendingOrdersCount;
+    pendingOrdersTotal += financials.pendingOrdersTotal;
+    totalPaid += financials.totalPaid;
+
+    if (financials.confirmedOrdersCount >= 2) repeatCustomers += 1;
 
     return {
       id: customer.id,
@@ -177,11 +164,20 @@ export async function GET(request: Request) {
       active: customer.active,
       created_at: customer.created_at,
       updated_at: customer.updated_at,
-      orders_count: ordersCount,
-      total_purchased: totalPurchased,
-      average_ticket: averageTicket,
-      last_purchase_at: lastPurchaseAt,
-      receivable,
+      // Campos explícitos separados (Fase A)
+      confirmedOrdersCount: financials.confirmedOrdersCount,
+      confirmedSalesTotal: financials.confirmedSalesTotal,
+      pendingOrdersCount: financials.pendingOrdersCount,
+      pendingOrdersTotal: financials.pendingOrdersTotal,
+      outstandingBalance: financials.outstandingBalance,
+      totalPaid: financials.totalPaid,
+      lastConfirmedPurchaseAt: financials.lastConfirmedPurchaseAt,
+      // Alias compatibles
+      orders_count: financials.confirmedOrdersCount,
+      total_purchased: financials.confirmedSalesTotal,
+      average_ticket: financials.averageTicket,
+      last_purchase_at: financials.lastConfirmedPurchaseAt,
+      receivable: financials.outstandingBalance,
     };
   });
 
@@ -213,6 +209,9 @@ export async function GET(request: Request) {
       identifiedSales,
       averageTicket: identifiedOrderCount > 0 ? Math.round(identifiedSales / identifiedOrderCount) : 0,
       pendingReceivable,
+      pendingOrdersCount,
+      pendingOrdersTotal,
+      totalPaid,
     },
   });
 }
@@ -221,36 +220,53 @@ export async function POST(request: Request) {
   const { identity, error } = await requireAdmin(["owner", "admin", "operator"]);
   if (!identity) return NextResponse.json({ error }, { status: authStatus(error) });
 
-  let body: CreateCustomerBody;
+  if (!isJsonContentType(request.headers.get("content-type"))) {
+    return NextResponse.json({ error: "UNSUPPORTED_MEDIA_TYPE" }, { status: 415 });
+  }
+
+  let rawBody: unknown;
   try {
-    body = await request.json();
+    rawBody = await request.json();
   } catch {
     return NextResponse.json({ error: "INVALID_JSON" }, { status: 400 });
   }
+  if (!isPlainObject(rawBody)) {
+    return NextResponse.json({ error: "INVALID_JSON" }, { status: 400 });
+  }
 
-  const fullName = (body.full_name ?? body.fullName ?? "").trim();
-  const phone = body.phone?.trim() || null;
-  const email = body.email?.trim().toLowerCase() || null;
-  const channel = body.channel;
-  const notes = body.notes?.trim() || null;
-
-  if (fullName.length < 2 || fullName.length > 120) {
+  const rawName = rawBody.full_name !== undefined ? rawBody.full_name : rawBody.fullName;
+  const nameResult = parseRequiredString(rawName, { min: 2, max: 120 });
+  if (!nameResult.ok) {
     return NextResponse.json({ error: "CUSTOMER_NAME_REQUIRED" }, { status: 400 });
   }
-  if (!channel || (channel !== "retail" && channel !== "wholesale")) {
+
+  const channel = rawBody.channel;
+  if (channel !== "retail" && channel !== "wholesale") {
     return NextResponse.json({ error: "INVALID_CHANNEL" }, { status: 400 });
   }
-  if (!phone && !email) {
-    return NextResponse.json({ error: "CUSTOMER_CONTACT_REQUIRED" }, { status: 400 });
-  }
-  if (phone && phone.length > 30) {
+
+  const phoneResult = parseOptionalString(rawBody.phone, { max: 30 });
+  if (!phoneResult.ok) {
     return NextResponse.json({ error: "INVALID_PHONE" }, { status: 400 });
   }
-  if (email && (email.length > 160 || !EMAIL_REGEX.test(email))) {
+
+  const emailResult = parseOptionalEmail(rawBody.email, 160);
+  if (!emailResult.ok) {
     return NextResponse.json({ error: "INVALID_EMAIL" }, { status: 400 });
   }
-  if (notes && notes.length > 1000) {
+
+  const notesResult = parseOptionalString(rawBody.notes, { max: 1000 });
+  if (!notesResult.ok) {
     return NextResponse.json({ error: "NOTES_TOO_LONG" }, { status: 400 });
+  }
+
+  const fullName = nameResult.value;
+  const phone = phoneResult.value;
+  const email = emailResult.value;
+  const notes = notesResult.value;
+
+  if (!phone && !email) {
+    return NextResponse.json({ error: "CUSTOMER_CONTACT_REQUIRED" }, { status: 400 });
   }
 
   let admin;

@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  AlertCircle,
   ArrowLeft,
   ArrowRight,
   Ban,
@@ -21,11 +22,16 @@ import {
   X,
 } from "lucide-react";
 import Link from "next/link";
-import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
+import { FormEvent, useCallback, useEffect, useState } from "react";
+import {
+  buildInvitationWhatsAppUrl,
+  formatInvitationDurationLabel,
+  isInvitationExpired,
+} from "@/lib/invitations/expiration";
 
 type Channel = "retail" | "wholesale";
 type ClientTab = "customers" | "invitations";
-type Mode = "loading" | "demo" | "unauthenticated" | "live";
+type Mode = "loading" | "error" | "unauthenticated" | "live";
 
 type AdminSessionInfo = {
   authenticated: boolean;
@@ -43,6 +49,13 @@ type ApiCustomer = {
   notes: string | null;
   active: boolean;
   created_at: string;
+  confirmedOrdersCount: number;
+  confirmedSalesTotal: number;
+  pendingOrdersCount: number;
+  pendingOrdersTotal: number;
+  outstandingBalance: number;
+  totalPaid: number;
+  lastConfirmedPurchaseAt: string | null;
   orders_count: number;
   total_purchased: number;
   average_ticket: number;
@@ -60,6 +73,9 @@ type ApiMetrics = {
   identifiedSales: number;
   averageTicket: number;
   pendingReceivable: number;
+  pendingOrdersCount: number;
+  pendingOrdersTotal: number;
+  totalPaid: number;
 };
 
 type ApiCustomerDetail = {
@@ -74,9 +90,16 @@ type ApiCustomerDetail = {
     created_at: string;
   };
   stats: {
+    confirmedOrdersCount: number;
+    confirmedSalesTotal: number;
+    pendingOrdersCount: number;
+    pendingOrdersTotal: number;
+    outstandingBalance: number;
+    totalPaid: number;
+    averageTicket: number;
+    lastConfirmedPurchaseAt: string | null;
     ordersCount: number;
     totalPurchased: number;
-    averageTicket: number;
     lastPurchaseAt: string | null;
     receivable: number;
   };
@@ -86,20 +109,23 @@ type ApiCustomerDetail = {
     channel: Channel;
     source: string;
     status: string;
+    paymentStatus?: "unpaid" | "partially_paid" | "paid";
     total: number;
+    paidAmount: number;
+    outstandingBalance: number;
     created_at: string;
   }[];
   recentInvitations: {
     id: string;
     channel: Channel;
     status: "pending" | "used" | "expired" | "revoked";
-    expires_at: string;
+    expires_at: string | null;
     created_at: string;
   }[];
   activeSessions: {
     id: string;
     channel: Channel;
-    expires_at: string;
+    expires_at: string | null;
     created_at: string;
   }[];
 };
@@ -113,51 +139,37 @@ type ApiInvitation = {
   recipient_email: string | null;
   use_count: number;
   max_uses: number;
-  expires_at: string;
+  expires_at: string | null;
   created_at: string;
   customer_id: string | null;
 };
 
-// Datos exclusivos del modo demo cuando Supabase no está configurado en el entorno.
-type DemoCustomer = {
-  id: string;
-  initials: string;
-  name: string;
-  phone: string;
-  channel: Channel;
-  orders: number;
-  total: number;
-  average: number;
-  lastPurchase: string;
-  status: "Activo" | "Inactivo";
-  receivable: number;
+type ReissueTarget = {
+  mode: "reissue" | "replace";
+  customerId: string | null;
+  replaceInvitationId: string | null;
+  recipientName: string;
+  recipientPhone: string | null;
+  recipientEmail: string | null;
+  currentChannel: Channel;
 };
 
-type DemoInvitation = {
-  id: string;
-  recipient: string;
-  phone: string;
-  channel: Channel;
-  status: "Pendiente" | "Utilizada" | "Vencida" | "Revocada";
-  created: string;
-  expires: string;
-  link: string;
-};
-
-const demoCustomers: DemoCustomer[] = [
-  { id: "demo-1", initials: "JV", name: "Joyería Valentina", phone: "300 456 7821", channel: "wholesale", orders: 9, total: 4200000, average: 466667, lastPurchase: "28 nov 2026", status: "Activo", receivable: 0 },
-  { id: "demo-2", initials: "AL", name: "Accesorios Luna", phone: "315 908 2140", channel: "wholesale", orders: 7, total: 3150000, average: 450000, lastPurchase: "25 nov 2026", status: "Activo", receivable: 850000 },
-  { id: "demo-3", initials: "CM", name: "Carolina Mejía", phone: "301 220 4587", channel: "retail", orders: 4, total: 682000, average: 170500, lastPurchase: "24 nov 2026", status: "Activo", receivable: 0 },
-  { id: "demo-4", initials: "DM", name: "Distribuciones Mía", phone: "312 884 1920", channel: "wholesale", orders: 6, total: 2480000, average: 413333, lastPurchase: "19 nov 2026", status: "Activo", receivable: 420000 },
-  { id: "demo-5", initials: "SP", name: "Sofía Pérez", phone: "300 711 0932", channel: "retail", orders: 3, total: 447000, average: 149000, lastPurchase: "11 nov 2026", status: "Activo", receivable: 0 },
-  { id: "demo-6", initials: "BA", name: "Boutique Aurora", phone: "318 440 7510", channel: "wholesale", orders: 4, total: 1350000, average: 337500, lastPurchase: "18 oct 2026", status: "Inactivo", receivable: 0 },
-];
-
-const initialDemoInvitations: DemoInvitation[] = [
-  { id: "inv-1", recipient: "Mariana López", phone: "300 820 1945", channel: "retail", status: "Pendiente", created: "1 dic 2026", expires: "8 dic 2026", link: "https://atem.vercel.app/invitacion/demo-detal" },
-  { id: "inv-2", recipient: "Brillos del Caribe", phone: "315 602 8831", channel: "wholesale", status: "Utilizada", created: "28 nov 2026", expires: "5 dic 2026", link: "https://atem.vercel.app/invitacion/demo-mayor" },
-  { id: "inv-3", recipient: "Andrea Gómez", phone: "301 905 6602", channel: "retail", status: "Vencida", created: "20 nov 2026", expires: "27 nov 2026", link: "https://atem.vercel.app/invitacion/demo-vencida" },
-];
+function orderStatusLabel(status: string): string {
+  switch (status) {
+    case "pending_confirmation":
+      return "Pendiente de confirmación y pago";
+    case "confirmed":
+      return "Compra confirmada";
+    case "preparing":
+      return "En preparación";
+    case "ready":
+      return "Listo";
+    case "delivered":
+      return "Entregado";
+    default:
+      return status;
+  }
+}
 
 const currency = (value: number) =>
   new Intl.NumberFormat("es-CO", {
@@ -187,7 +199,7 @@ const shortDate = (iso: string | null) => {
 function resolvedInvitationStatus(inv: ApiInvitation): "Pendiente" | "Utilizada" | "Vencida" | "Revocada" {
   if (inv.status === "revoked") return "Revocada";
   if (inv.status === "used") return "Utilizada";
-  if (inv.status === "expired" || new Date(inv.expires_at) <= new Date()) return "Vencida";
+  if (inv.status === "expired" || isInvitationExpired(inv.expires_at)) return "Vencida";
   return "Pendiente";
 }
 
@@ -216,11 +228,8 @@ export default function Clients() {
 
   // Modales
   const [inviteOpen, setInviteOpen] = useState(false);
+  const [reissueTarget, setReissueTarget] = useState<ReissueTarget | null>(null);
   const [customerModal, setCustomerModal] = useState<{ mode: "create" } | { mode: "edit"; customer: ApiCustomerDetail["customer"] } | null>(null);
-
-  // Estado exclusivo modo demo
-  const [demoSelected, setDemoSelected] = useState<DemoCustomer | null>(null);
-  const [demoInvites, setDemoInvites] = useState<DemoInvitation[]>(initialDemoInvitations);
 
   const flashNotice = useCallback((message: string) => {
     setNotice(message);
@@ -232,9 +241,9 @@ export default function Clients() {
     setDataError("");
     try {
       const res = await fetch("/api/admin/session", { cache: "no-store" });
-      if (res.status === 503) {
+      if (res.status === 503 || res.status >= 500) {
         setSession(null);
-        setMode("demo");
+        setMode("error");
         return;
       }
       const data = (await res.json()) as AdminSessionInfo;
@@ -246,7 +255,8 @@ export default function Clients() {
         setMode("unauthenticated");
       }
     } catch {
-      setMode("demo");
+      setSession(null);
+      setMode("error");
     }
   }, []);
 
@@ -284,7 +294,9 @@ export default function Clients() {
       setMetrics(custJson.metrics ?? null);
       setInvitations(invJson.invitations ?? []);
     } catch {
-      setDataError("No pudimos cargar clientes e invitaciones. Intenta recargar.");
+      setCustomers([]);
+      setMetrics(null);
+      setDataError("No pudimos cargar los clientes.");
     } finally {
       setDataLoading(false);
     }
@@ -381,183 +393,28 @@ export default function Clients() {
     );
   }
 
-  // 3. Modo Demo explícito (solo si Supabase no está configurado)
-  if (mode === "demo") {
-    const filteredDemo = demoCustomers.filter((customer) => {
-      const matchesQuery = `${customer.name} ${customer.phone}`
-        .toLowerCase()
-        .includes(query.toLowerCase());
-      return matchesQuery && (channel === "all" || customer.channel === channel);
-    });
-    const wholesaleSales = demoCustomers
-      .filter((c) => c.channel === "wholesale")
-      .reduce((sum, c) => sum + c.total, 0);
-    const retailSales = demoCustomers
-      .filter((c) => c.channel === "retail")
-      .reduce((sum, c) => sum + c.total, 0);
-
+  // 3. Error real de conexión o servicio (nunca mostrar datos ficticios)
+  if (mode === "error") {
     return (
       <div className="app-page clients-page">
-        <div className="clients-demo-banner" role="status">
-          <ShieldCheck />
-          <span>
-            <b>Modo demo:</b> Supabase no está configurado en este entorno. Se muestran datos de
-            demostración.
-          </span>
-        </div>
-
-        <header className="clients-heading">
-          <div>
-            <span className="kicker">Relación comercial</span>
-            <h1>Clientes</h1>
-            <p>Quién compra, cuánto compra y qué precios puede ver</p>
+        <div className="clients-state-card" role="alert">
+          <div className="portal-invite-icon error">
+            <AlertCircle />
           </div>
-          <button type="button" className="clients-primary" onClick={() => setInviteOpen(true)}>
-            <UserRoundPlus /> Nueva invitación
-          </button>
-        </header>
-
-        <section className="client-kpis" aria-label="Resumen de clientes demo">
-          <article className="client-kpi primary">
-            <span>Ventas identificadas</span>
-            <b>{currency(wholesaleSales + retailSales)}</b>
-            <small>Datos de demostración</small>
-          </article>
-          <article className="client-kpi">
-            <span>Clientes activos</span>
-            <b>{demoCustomers.filter((c) => c.status === "Activo").length}</b>
-            <small>Muestra demo</small>
-          </article>
-          <article className="client-kpi">
-            <span>Detal</span>
-            <b>{demoCustomers.filter((c) => c.channel === "retail").length}</b>
-            <small>{currency(retailSales)}</small>
-          </article>
-          <article className="client-kpi">
-            <span>Mayoristas</span>
-            <b>{demoCustomers.filter((c) => c.channel === "wholesale").length}</b>
-            <small>{currency(wholesaleSales)}</small>
-          </article>
-          <article className="client-kpi">
-            <span>Recompra</span>
-            <b>42%</b>
-            <small>Simulado</small>
-          </article>
-        </section>
-
-        <div className="clients-tabs" role="tablist" aria-label="Gestión de clientes">
+          <span className="kicker">Error de conexión</span>
+          <h2>No pudimos cargar los clientes.</h2>
+          <p>
+            Verifica tu conexión o el estado del servidor e intenta nuevamente. No se muestran
+            registros ficticios.
+          </p>
           <button
             type="button"
-            role="tab"
-            aria-selected={tab === "customers"}
-            className={tab === "customers" ? "active" : ""}
-            onClick={() => setTab("customers")}
+            className="clients-primary clients-login-cta"
+            onClick={() => void checkSession()}
           >
-            <Users /> Clientes
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={tab === "invitations"}
-            className={tab === "invitations" ? "active" : ""}
-            onClick={() => setTab("invitations")}
-          >
-            <Link2 /> Invitaciones{" "}
-            <span>{demoInvites.filter((i) => i.status === "Pendiente").length}</span>
+            <RefreshCw /> Reintentar
           </button>
         </div>
-
-        {tab === "customers" ? (
-          <>
-            <section className="client-toolbar">
-              <label>
-                <Search />
-                <input
-                  value={query}
-                  onChange={(event) => setQuery(event.target.value)}
-                  placeholder="Buscar por nombre o teléfono"
-                  aria-label="Buscar clientes"
-                />
-              </label>
-              <div role="group" aria-label="Filtrar clientes por canal">
-                {(
-                  [
-                    ["all", "Todos"],
-                    ["retail", "Detal"],
-                    ["wholesale", "Mayoristas"],
-                  ] as const
-                ).map(([value, label]) => (
-                  <button
-                    type="button"
-                    key={value}
-                    className={channel === value ? "active" : ""}
-                    onClick={() => setChannel(value)}
-                  >
-                    {label}
-                  </button>
-                ))}
-              </div>
-            </section>
-            <section className={`clients-workspace ${demoSelected ? "detail-open" : ""}`}>
-              <div className="customer-list-panel">
-                <header>
-                  <div>
-                    <h2>Directorio</h2>
-                    <small>{filteredDemo.length} resultados</small>
-                  </div>
-                  <span>Última compra</span>
-                </header>
-                <div className="customer-list">
-                  {filteredDemo.map((customer) => (
-                    <button
-                      type="button"
-                      key={customer.id}
-                      className={demoSelected?.id === customer.id ? "selected" : ""}
-                      onClick={() => setDemoSelected(customer)}
-                    >
-                      <span className="customer-avatar">{customer.initials}</span>
-                      <span className="customer-main">
-                        <b>{customer.name}</b>
-                        <small>{customer.phone}</small>
-                        <em className={`channel-pill ${customer.channel}`}>
-                          {channelName(customer.channel)}
-                        </em>
-                      </span>
-                      <span className="customer-sales">
-                        <b>{currency(customer.total)}</b>
-                        <small>{customer.orders} pedidos</small>
-                      </span>
-                      <span className="customer-last">
-                        <b>{customer.lastPurchase}</b>
-                        <small className={customer.status === "Activo" ? "active" : "inactive"}>
-                          {customer.status}
-                        </small>
-                      </span>
-                      <ChevronRight />
-                    </button>
-                  ))}
-                </div>
-              </div>
-              <DemoCustomerDetail
-                customer={demoSelected ?? filteredDemo[0] ?? null}
-                onBack={() => setDemoSelected(null)}
-              />
-            </section>
-          </>
-        ) : (
-          <DemoInvitationsPanel invitations={demoInvites} onNew={() => setInviteOpen(true)} />
-        )}
-
-        {inviteOpen && (
-          <DemoInvitationModal
-            onClose={() => setInviteOpen(false)}
-            onCreate={(invite) => {
-              setDemoInvites((current) => [invite, ...current]);
-              setInviteOpen(false);
-              setTab("invitations");
-            }}
-          />
-        )}
       </div>
     );
   }
@@ -605,10 +462,10 @@ export default function Clients() {
 
       <section className="client-kpis" aria-label="Resumen real de clientes">
         <article className="client-kpi primary">
-          <span>Ventas identificadas</span>
+          <span>Compras confirmadas</span>
           <b>{currency(metrics?.identifiedSales ?? 0)}</b>
           <small>
-            Ticket prom. {currency(metrics?.averageTicket ?? 0)} · Cartera{" "}
+            Ticket prom. {currency(metrics?.averageTicket ?? 0)} · Saldo pendiente{" "}
             {currency(metrics?.pendingReceivable ?? 0)}
           </small>
         </article>
@@ -758,16 +615,31 @@ export default function Clients() {
                 <div className="clients-empty-inline">Cargando clientes…</div>
               ) : customers.length === 0 ? (
                 <div className="clients-empty-inline">
-                  <p>No hay clientes con estos filtros.</p>
-                  {canEditCustomers && (
-                    <button
-                      type="button"
-                      className="clients-secondary"
-                      onClick={() => setCustomerModal({ mode: "create" })}
-                    >
-                      <Plus /> Registrar primer cliente
-                    </button>
-                  )}
+                  <p>
+                    {query.trim() || channel !== "all" || statusFilter !== "all"
+                      ? "No hay clientes con estos filtros."
+                      : "Aún no tienes clientes registrados."}
+                  </p>
+                  <div className="clients-empty-actions">
+                    {canManageInvitations && (
+                      <button
+                        type="button"
+                        className="clients-primary"
+                        onClick={() => setInviteOpen(true)}
+                      >
+                        <UserRoundPlus /> Nueva invitación
+                      </button>
+                    )}
+                    {canEditCustomers && (
+                      <button
+                        type="button"
+                        className="clients-secondary"
+                        onClick={() => setCustomerModal({ mode: "create" })}
+                      >
+                        <Plus /> Nuevo cliente
+                      </button>
+                    )}
+                  </div>
                 </div>
               ) : (
                 <div className="customer-list">
@@ -787,13 +659,26 @@ export default function Clients() {
                         </em>
                       </span>
                       <span className="customer-sales">
-                        <b>{currency(customer.total_purchased)}</b>
-                        <small>{customer.orders_count} pedidos</small>
+                        <b>{currency(customer.confirmedSalesTotal)}</b>
+                        <small>
+                          {customer.confirmedOrdersCount} confirmados
+                          {customer.pendingOrdersCount > 0
+                            ? ` · ${customer.pendingOrdersCount} pend.`
+                            : ""}
+                        </small>
                       </span>
                       <span className="customer-last">
-                        <b>{shortDate(customer.last_purchase_at)}</b>
-                        <small className={customer.active ? "active" : "inactive"}>
-                          {customer.active ? "Activo" : "Inactivo"}
+                        <b>
+                          {customer.outstandingBalance > 0
+                            ? currency(customer.outstandingBalance)
+                            : shortDate(customer.lastConfirmedPurchaseAt)}
+                        </b>
+                        <small className={customer.outstandingBalance > 0 ? "warning" : customer.active ? "active" : "inactive"}>
+                          {customer.outstandingBalance > 0
+                            ? "Saldo pendiente"
+                            : customer.active
+                              ? "Activo"
+                              : "Inactivo"}
                         </small>
                       </span>
                       <ChevronRight />
@@ -807,9 +692,22 @@ export default function Clients() {
               detail={detail}
               loading={detailLoading}
               canEdit={canEditCustomers}
+              canReissue={canManageInvitations}
               onBack={() => setSelectedId(null)}
               onEdit={() => {
                 if (detail) setCustomerModal({ mode: "edit", customer: detail.customer });
+              }}
+              onReissue={() => {
+                if (!detail) return;
+                setReissueTarget({
+                  mode: "reissue",
+                  customerId: detail.customer.id,
+                  replaceInvitationId: null,
+                  recipientName: detail.customer.full_name,
+                  recipientPhone: detail.customer.phone,
+                  recipientEmail: detail.customer.email,
+                  currentChannel: detail.customer.channel,
+                });
               }}
             />
           </section>
@@ -851,7 +749,7 @@ export default function Clients() {
                 const canRevoke =
                   canManageInvitations && (label === "Pendiente" || label === "Utilizada");
                 return (
-                  <article key={invite.id}>
+                  <article key={invite.id} className="invitation-grid-row">
                     <div className="invite-recipient">
                       <span>{initialsOf(invite.recipient_name ?? "IN")}</span>
                       <div>
@@ -859,37 +757,91 @@ export default function Clients() {
                         <small>{invite.recipient_phone ?? invite.recipient_email ?? "—"}</small>
                       </div>
                     </div>
-                    <span className={`channel-pill ${invite.channel}`}>
-                      {channelName(invite.channel)}
-                    </span>
-                    <div className="invite-date">
+                    <div className="invite-col invite-col-channel">
+                      <small className="invite-col-label">Canal</small>
+                      <span className={`channel-pill ${invite.channel}`}>
+                        {channelName(invite.channel)}
+                      </span>
+                    </div>
+                    <div className="invite-date invite-col-created">
                       <small>Creada</small>
                       <b>{shortDate(invite.created_at)}</b>
                     </div>
-                    <div className="invite-date">
+                    <div className="invite-date invite-col-expires">
                       <small>Vence</small>
-                      <b>{shortDate(invite.expires_at)}</b>
+                      <b>{invite.expires_at === null ? "Sin vencimiento" : shortDate(invite.expires_at)}</b>
                     </div>
-                    <span className={`invite-status ${label.toLowerCase()}`}>{label}</span>
-                    {canRevoke ? (
-                      <button
-                        type="button"
-                        className="copy-invite revoke-invite"
-                        disabled={revokingId === invite.id}
-                        onClick={() => {
-                          if (label === "Utilizada") {
-                            setConfirmRevoke(invite);
-                          } else {
-                            void handleRevoke(invite);
-                          }
-                        }}
-                      >
-                        <Ban />
-                        <span>{revokingId === invite.id ? "Revocando…" : "Revocar"}</span>
-                      </button>
-                    ) : (
-                      <span className="invite-no-action">—</span>
-                    )}
+                    <div className="invite-col invite-col-status">
+                      <small className="invite-col-label">Estado</small>
+                      <span className={`invite-status ${label.toLowerCase()}`}>{label}</span>
+                    </div>
+                    <div className="invite-col invite-col-actions">
+                      <small className="invite-col-label">Acciones</small>
+                      <div className="invite-actions-group">
+                        {canManageInvitations && label === "Pendiente" && (
+                          <button
+                            type="button"
+                            className="copy-invite reissue-invite"
+                            onClick={() =>
+                              setReissueTarget({
+                                mode: "replace",
+                                customerId: invite.customer_id,
+                                replaceInvitationId: invite.id,
+                                recipientName: invite.recipient_name ?? "Cliente",
+                                recipientPhone: invite.recipient_phone,
+                                recipientEmail: invite.recipient_email,
+                                currentChannel: invite.channel,
+                              })
+                            }
+                          >
+                            <RefreshCw aria-hidden="true" />
+                            <span>Reemplazar enlace</span>
+                          </button>
+                        )}
+                        {canManageInvitations &&
+                          (label === "Utilizada" || label === "Revocada" || label === "Vencida") &&
+                          invite.customer_id && (
+                            <button
+                              type="button"
+                              className="copy-invite reissue-invite"
+                              onClick={() =>
+                                setReissueTarget({
+                                  mode: "reissue",
+                                  customerId: invite.customer_id,
+                                  replaceInvitationId: null,
+                                  recipientName: invite.recipient_name ?? "Cliente",
+                                  recipientPhone: invite.recipient_phone,
+                                  recipientEmail: invite.recipient_email,
+                                  currentChannel: invite.channel,
+                                })
+                              }
+                            >
+                              <Link2 aria-hidden="true" />
+                              <span>Crear nuevo enlace</span>
+                            </button>
+                          )}
+                        {canRevoke ? (
+                          <button
+                            type="button"
+                            className="copy-invite revoke-invite"
+                            disabled={revokingId === invite.id}
+                            onClick={() => {
+                              if (label === "Utilizada") {
+                                setConfirmRevoke(invite);
+                              } else {
+                                void handleRevoke(invite);
+                              }
+                            }}
+                          >
+                            <Ban aria-hidden="true" />
+                            <span>{revokingId === invite.id ? "Revocando…" : "Revocar"}</span>
+                          </button>
+                        ) : !canManageInvitations ||
+                          (!invite.customer_id && label !== "Pendiente") ? (
+                          <span className="invite-no-action">—</span>
+                        ) : null}
+                      </div>
+                    </div>
                   </article>
                 );
               })}
@@ -907,6 +859,24 @@ export default function Clients() {
             setFreshInviteLink({ recipient, url });
             flashNotice("Invitación creada correctamente.");
             await loadLiveData();
+          }}
+        />
+      )}
+
+      {reissueTarget && (
+        <ReissueInvitationModal
+          target={reissueTarget}
+          onClose={() => setReissueTarget(null)}
+          onIssued={async () => {
+            flashNotice(
+              reissueTarget.mode === "replace"
+                ? "Enlace reemplazado correctamente."
+                : "Nuevo enlace generado correctamente."
+            );
+            await loadLiveData();
+            if (selectedId) {
+              await loadCustomerDetail(selectedId);
+            }
           }}
         />
       )}
@@ -963,14 +933,18 @@ function LiveCustomerDetail({
   detail,
   loading,
   canEdit,
+  canReissue,
   onBack,
   onEdit,
+  onReissue,
 }: {
   detail: ApiCustomerDetail | null;
   loading: boolean;
   canEdit: boolean;
+  canReissue: boolean;
   onBack: () => void;
   onEdit: () => void;
+  onReissue: () => void;
 }) {
   if (loading && !detail) {
     return (
@@ -1014,26 +988,33 @@ function LiveCustomerDetail({
         )}
       </header>
       <div className="customer-value">
-        <span>Valor del cliente</span>
-        <b>{currency(stats.totalPurchased)}</b>
-        <small>Compras confirmadas acumuladas</small>
+        <span>Compras confirmadas</span>
+        <b>{currency(stats.confirmedSalesTotal)}</b>
+        <small>
+          {stats.confirmedOrdersCount}{" "}
+          {stats.confirmedOrdersCount === 1 ? "compra confirmada" : "compras confirmadas"} · Ticket
+          prom. {currency(stats.averageTicket)}
+        </small>
       </div>
       <div className="customer-detail-grid">
         <div>
-          <span>Pedidos</span>
-          <b>{stats.ordersCount}</b>
+          <span>Pedidos pendientes</span>
+          <b>{stats.pendingOrdersCount}</b>
+          <small>{currency(stats.pendingOrdersTotal)}</small>
         </div>
         <div>
-          <span>Ticket promedio</span>
-          <b>{currency(stats.averageTicket)}</b>
+          <span>Saldo pendiente</span>
+          <b className={stats.outstandingBalance > 0 ? "warning" : ""}>
+            {currency(stats.outstandingBalance)}
+          </b>
+        </div>
+        <div>
+          <span>Total pagado</span>
+          <b>{currency(stats.totalPaid)}</b>
         </div>
         <div>
           <span>Última compra</span>
-          <b>{shortDate(stats.lastPurchaseAt)}</b>
-        </div>
-        <div>
-          <span>Saldo por cobrar</span>
-          <b className={stats.receivable > 0 ? "warning" : ""}>{currency(stats.receivable)}</b>
+          <b>{shortDate(stats.lastConfirmedPurchaseAt)}</b>
         </div>
       </div>
       <section className="customer-access">
@@ -1048,11 +1029,23 @@ function LiveCustomerDetail({
             </small>
           </span>
         </div>
-        {canEdit && (
-          <button type="button" onClick={onEdit}>
-            Editar
-          </button>
-        )}
+        <div className="customer-access-actions">
+          {canReissue && customer.active && (customer.phone || customer.email) && (
+            <button
+              type="button"
+              className="customer-reissue-btn"
+              onClick={onReissue}
+            >
+              <Link2 aria-hidden="true" />
+              <span>Crear nuevo enlace</span>
+            </button>
+          )}
+          {canEdit && (
+            <button type="button" onClick={onEdit}>
+              Editar
+            </button>
+          )}
+        </div>
       </section>
       {customer.notes && (
         <section className="customer-notes-box">
@@ -1061,26 +1054,56 @@ function LiveCustomerDetail({
         </section>
       )}
       <section className="customer-history">
-        <div>
-          <h3>Compras recientes</h3>
+        <div className="customer-history-head">
+          <h3>Historial reciente</h3>
+          <Link
+            href={`/admin/pedidos?search=${encodeURIComponent(customer.phone || customer.full_name)}`}
+            className="customer-all-orders-link"
+          >
+            Ver todos los pedidos
+          </Link>
         </div>
         {recentOrders.length === 0 ? (
           <p className="customer-empty-history">Aún no hay pedidos registrados para este cliente.</p>
         ) : (
-          recentOrders.map((order) => (
-            <div className="customer-order" key={order.id}>
-              <span>
-                <ShoppingBag />
-              </span>
-              <div>
-                <b>Pedido #{order.order_number}</b>
-                <small>
-                  {shortDate(order.created_at)} · {order.source}
-                </small>
+          recentOrders.map((order) => {
+            const payBadgeLabel =
+              order.paymentStatus === "paid"
+                ? "Pagado"
+                : order.paymentStatus === "partially_paid"
+                  ? "Abono parcial"
+                  : "Sin pago";
+            return (
+              <div className="customer-order" key={order.id}>
+                <span>
+                  <ShoppingBag />
+                </span>
+                <div>
+                  <b>
+                    Pedido #{order.order_number}{" "}
+                    <span className={`order-channel-badge ${order.channel}`}>
+                      {order.channel === "wholesale" ? "Mayorista" : "Detal"}
+                    </span>
+                  </b>
+                  <small>
+                    <span className={`customer-order-status ${order.status}`}>
+                      {orderStatusLabel(order.status)}
+                    </span>{" "}
+                    ·{" "}
+                    <span className={`order-pay-pill ${order.paymentStatus ?? "unpaid"}`}>
+                      {payBadgeLabel}
+                    </span>{" "}
+                    · {shortDate(order.created_at)}
+                  </small>
+                  <small className="customer-order-amounts">
+                    Total {currency(order.total)} · Pagado {currency(order.paidAmount)} · Saldo{" "}
+                    {currency(order.outstandingBalance)}
+                  </small>
+                </div>
+                <strong>{currency(order.total)}</strong>
               </div>
-              <strong>{currency(order.total)}</strong>
-            </div>
-          ))
+            );
+          })
         )}
       </section>
     </aside>
@@ -1104,16 +1127,25 @@ function LiveInvitationModal({
 
   useEffect(() => {
     document.body.style.overflow = "hidden";
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        onClose();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
     return () => {
       document.body.style.overflow = "";
+      window.removeEventListener("keydown", onKeyDown);
     };
-  }, []);
+  }, [onClose]);
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     setPending(true);
     setError("");
     try {
+      const isNever = days === "never";
       const res = await fetch("/api/admin/invitations", {
         method: "POST",
         headers: { "content-type": "application/json" },
@@ -1122,7 +1154,7 @@ function LiveInvitationModal({
           recipientName: name,
           recipientPhone: phone || undefined,
           recipientEmail: email || undefined,
-          expiresInDays: Number(days),
+          ...(isNever ? { neverExpires: true } : { expiresInDays: Number(days) }),
         }),
       });
       const json = await res.json().catch(() => ({}));
@@ -1216,14 +1248,20 @@ function LiveInvitationModal({
             />
           </label>
           <label>
-            Vigencia del enlace
+            Vigencia del acceso
             <select value={days} onChange={(event) => setDays(event.target.value)}>
               <option value="1">24 horas</option>
               <option value="7">7 días</option>
               <option value="15">15 días</option>
               <option value="30">30 días</option>
+              <option value="never">Sin vencimiento</option>
             </select>
           </label>
+          <p className="invite-indefinite-note">
+            {days === "never"
+              ? "El acceso permanecerá activo hasta que lo revoques."
+              : "El enlace debe usarse dentro del periodo seleccionado. Al activarlo, el cliente conservará el acceso por ese mismo periodo."}
+          </p>
           {error && (
             <div className="portal-form-error" role="alert">
               {error}
@@ -1234,7 +1272,7 @@ function LiveInvitationModal({
             <div>
               <b>Se creará un enlace real de un solo uso</b>
               <span>
-                Canal: {channelName(channel)} · Vigencia: {days === "1" ? "24 horas" : `${days} días`}
+                Canal: {channelName(channel)} · Vigencia: {formatInvitationDurationLabel(days)}
               </span>
             </div>
           </div>
@@ -1277,10 +1315,18 @@ function CustomerFormModal({
 
   useEffect(() => {
     document.body.style.overflow = "hidden";
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        onClose();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
     return () => {
       document.body.style.overflow = "";
+      window.removeEventListener("keydown", onKeyDown);
     };
-  }, []);
+  }, [onClose]);
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
@@ -1429,264 +1475,335 @@ function CustomerFormModal({
   );
 }
 
-// Componentes exclusivos del modo demo (cuando Supabase no está configurado)
-function DemoCustomerDetail({
-  customer,
-  onBack,
-}: {
-  customer: DemoCustomer | null;
-  onBack: () => void;
-}) {
-  if (!customer) {
-    return (
-      <aside className="customer-detail empty">
-        <Users />
-        <h2>No hay clientes</h2>
-        <p>Cambia los filtros o registra un cliente.</p>
-      </aside>
-    );
-  }
-  return (
-    <aside className="customer-detail">
-      <button type="button" className="customer-mobile-back" onClick={onBack}>
-        <ArrowLeft /> Todos los clientes
-      </button>
-      <header>
-        <span className="customer-avatar large">{customer.initials}</span>
-        <div>
-          <small>Cliente {channelName(customer.channel).toLowerCase()}</small>
-          <h2>{customer.name}</h2>
-          <p>{customer.phone}</p>
-        </div>
-        <button type="button" aria-label={`Escribir a ${customer.name}`}>
-          <MessageCircle />
-        </button>
-      </header>
-      <div className="customer-value">
-        <span>Valor del cliente</span>
-        <b>{currency(customer.total)}</b>
-        <small>Compras acumuladas (demo)</small>
-      </div>
-      <div className="customer-detail-grid">
-        <div>
-          <span>Pedidos</span>
-          <b>{customer.orders}</b>
-        </div>
-        <div>
-          <span>Ticket promedio</span>
-          <b>{currency(customer.average)}</b>
-        </div>
-        <div>
-          <span>Última compra</span>
-          <b>{customer.lastPurchase}</b>
-        </div>
-        <div>
-          <span>Saldo por cobrar</span>
-          <b className={customer.receivable ? "warning" : ""}>{currency(customer.receivable)}</b>
-        </div>
-      </div>
-      <section className="customer-access">
-        <div>
-          <ShieldCheck />
-          <span>
-            <b>Acceso fijado como {channelName(customer.channel)}</b>
-            <small>
-              Solo puede ver precios {customer.channel === "retail" ? "al detal" : "mayoristas"}
-            </small>
-          </span>
-        </div>
-      </section>
-    </aside>
-  );
-}
-
-function DemoInvitationsPanel({
-  invitations,
-  onNew,
-}: {
-  invitations: DemoInvitation[];
-  onNew: () => void;
-}) {
-  const [copied, setCopied] = useState<string | null>(null);
-  const copy = async (invite: DemoInvitation) => {
-    await navigator.clipboard?.writeText(invite.link);
-    setCopied(invite.id);
-    window.setTimeout(() => setCopied(null), 1800);
-  };
-  return (
-    <section className="invitations-panel">
-      <header>
-        <div>
-          <h2>Invitaciones de acceso (demo)</h2>
-          <p>Cada enlace fija el tipo de precios que verá el cliente</p>
-        </div>
-        <button type="button" className="clients-primary" onClick={onNew}>
-          <Plus /> Crear invitación
-        </button>
-      </header>
-      <div className="invitation-list">
-        {invitations.map((invite) => (
-          <article key={invite.id}>
-            <div className="invite-recipient">
-              <span>{invite.recipient.slice(0, 2).toUpperCase()}</span>
-              <div>
-                <b>{invite.recipient}</b>
-                <small>{invite.phone}</small>
-              </div>
-            </div>
-            <span className={`channel-pill ${invite.channel}`}>{channelName(invite.channel)}</span>
-            <div className="invite-date">
-              <small>Creada</small>
-              <b>{invite.created}</b>
-            </div>
-            <div className="invite-date">
-              <small>Vence</small>
-              <b>{invite.expires}</b>
-            </div>
-            <span className={`invite-status ${invite.status.toLowerCase()}`}>{invite.status}</span>
-            <button
-              type="button"
-              className="copy-invite"
-              disabled={invite.status !== "Pendiente"}
-              onClick={() => copy(invite)}
-            >
-              {copied === invite.id ? <Check /> : <Copy />}
-              <span>{copied === invite.id ? "Copiado" : "Copiar enlace"}</span>
-            </button>
-          </article>
-        ))}
-      </div>
-    </section>
-  );
-}
-
-function DemoInvitationModal({
+function ReissueInvitationModal({
+  target,
   onClose,
-  onCreate,
+  onIssued,
 }: {
+  target: ReissueTarget;
   onClose: () => void;
-  onCreate: (invite: DemoInvitation) => void;
+  onIssued: () => Promise<void>;
 }) {
-  const [channel, setChannel] = useState<Channel>("retail");
-  const [name, setName] = useState("");
-  const [phone, setPhone] = useState("");
+  const [selectedChannel, setSelectedChannel] = useState<Channel>(target.currentChannel);
+  const [confirmChannelChange, setConfirmChannelChange] = useState(false);
   const [days, setDays] = useState("7");
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState("");
+  const [createdResult, setCreatedResult] = useState<{
+    url: string;
+    channel: Channel;
+    expirationLabel: string;
+  } | null>(null);
+  const [copied, setCopied] = useState(false);
+
+  const isChannelChange = selectedChannel !== target.currentChannel;
+
+  const handleClose = useCallback(() => {
+    // Al cerrar, el token recién creado se descarta por completo y no puede volver a mostrarse.
+    setCreatedResult(null);
+    onClose();
+  }, [onClose]);
+
   useEffect(() => {
     document.body.style.overflow = "hidden";
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        handleClose();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
     return () => {
       document.body.style.overflow = "";
+      window.removeEventListener("keydown", onKeyDown);
     };
-  }, []);
-  const submit = () => {
-    const token = crypto.randomUUID().replaceAll("-", "");
-    const expires = new Date();
-    expires.setDate(expires.getDate() + Number(days));
-    onCreate({
-      id: `demo-${Date.now()}`,
-      recipient: name,
-      phone,
-      channel,
-      status: "Pendiente",
-      created: "Hoy",
-      expires: expires.toLocaleDateString("es-CO", {
-        day: "numeric",
-        month: "short",
-        year: "numeric",
-      }),
-      link: `${window.location.origin}/invitacion/${token}`,
-    });
+  }, [handleClose]);
+
+  const submit = async (event: FormEvent) => {
+    event.preventDefault();
+    if (pending) return;
+    if (isChannelChange && !confirmChannelChange) {
+      setError("Debes confirmar el cambio de canal antes de continuar.");
+      return;
+    }
+
+    setPending(true);
+    setError("");
+    const isNever = days === "never";
+    const expirationPayload = isNever
+      ? { neverExpires: true }
+      : { expiresInDays: Number(days) };
+
+    try {
+      const endpoint = target.customerId
+        ? `/api/admin/customers/${target.customerId}/invitations`
+        : "/api/admin/invitations";
+
+      const body = target.customerId
+        ? {
+            channel: selectedChannel,
+            confirmChannelChange: isChannelChange ? confirmChannelChange : undefined,
+            replaceInvitationId: target.replaceInvitationId ?? undefined,
+            ...expirationPayload,
+          }
+        : {
+            channel: selectedChannel,
+            recipientName: target.recipientName,
+            recipientPhone: target.recipientPhone ?? undefined,
+            recipientEmail: target.recipientEmail ?? undefined,
+            replaceInvitationId: target.replaceInvitationId ?? undefined,
+            ...expirationPayload,
+          };
+
+      const res = await fetch(endpoint, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok || !json.url) {
+        if (json.error === "CUSTOMER_INACTIVE") {
+          throw new Error("Este cliente está inactivo. Actívalo antes de crear un enlace.");
+        }
+        if (json.error === "CHANNEL_CHANGE_CONFIRMATION_REQUIRED") {
+          throw new Error("Debes confirmar el cambio de canal antes de generar el enlace.");
+        }
+        throw new Error("No pudimos generar el nuevo enlace. Intenta nuevamente.");
+      }
+
+      setCreatedResult({
+        url: String(json.url),
+        channel: selectedChannel,
+        expirationLabel: String(json.expirationLabel ?? formatInvitationDurationLabel(days)),
+      });
+      await onIssued();
+    } catch (cause) {
+      setError(
+        cause instanceof Error
+          ? cause.message
+          : "No pudimos generar el nuevo enlace. Intenta nuevamente."
+      );
+    } finally {
+      setPending(false);
+    }
   };
+
+  const whatsappShareUrl = createdResult
+    ? buildInvitationWhatsAppUrl({
+        recipientName: target.recipientName,
+        recipientPhone: target.recipientPhone,
+        channel: createdResult.channel,
+        url: createdResult.url,
+      })
+    : null;
+
   return (
-    <div className="overlay invite-overlay" onMouseDown={onClose}>
-      <section
+    <div className="overlay invite-overlay" onMouseDown={handleClose}>
+      <div
         className="invitation-modal"
         role="dialog"
         aria-modal="true"
-        aria-label="Crear invitación demo"
+        aria-label={target.mode === "replace" ? "Reemplazar enlace de invitación" : "Crear nuevo enlace de cliente"}
         onMouseDown={(event) => event.stopPropagation()}
       >
         <div className="invite-modal-head">
           <div>
-            <span className="kicker">Modo demo</span>
-            <h2>Nueva invitación</h2>
-            <p>Simulación local mientras se conecta Supabase.</p>
+            <span className="kicker">
+              {target.mode === "replace" ? "Invitación pendiente" : "Acceso del cliente"}
+            </span>
+            <h2>
+              {createdResult
+                ? "Nuevo enlace listo"
+                : target.mode === "replace"
+                  ? "Reemplazar enlace"
+                  : "Crear nuevo enlace"}
+            </h2>
+            <p>
+              {createdResult
+                ? "Compártelo ahora. Por seguridad, no volverá a mostrarse al cerrar esta ventana."
+                : "Por seguridad, el enlace anterior no puede recuperarse. Se generará uno nuevo."}
+            </p>
           </div>
-          <button type="button" aria-label="Cerrar" onClick={onClose}>
+          <button type="button" aria-label="Cerrar" onClick={handleClose}>
             <X />
           </button>
         </div>
-        <div className="invite-form">
-          <fieldset>
-            <legend>¿Qué precios podrá ver?</legend>
-            <div className="invite-channel-options">
-              <button
-                type="button"
-                className={channel === "retail" ? "active" : ""}
-                onClick={() => setChannel("retail")}
-              >
-                <span>
-                  <ShoppingBag />
-                </span>
-                <b>Cliente detal</b>
-                <small>Precios al público e incentivo de envío</small>
-                {channel === "retail" && <Check />}
-              </button>
-              <button
-                type="button"
-                className={channel === "wholesale" ? "active" : ""}
-                onClick={() => setChannel("wholesale")}
-              >
-                <span>
-                  <Users />
-                </span>
-                <b>Cliente mayorista</b>
-                <small>Precios mayoristas y escalas por volumen</small>
-                {channel === "wholesale" && <Check />}
-              </button>
+
+        {createdResult ? (
+          <>
+            <div className="invite-form">
+              <div className="reissue-success-panel">
+                <div className="reissue-success-meta">
+                  <div>
+                    <small>Cliente</small>
+                    <b>{target.recipientName}</b>
+                  </div>
+                  <div>
+                    <small>Canal</small>
+                    <b>{channelName(createdResult.channel)}</b>
+                  </div>
+                  <div>
+                    <small>Vigencia</small>
+                    <b>{createdResult.expirationLabel}</b>
+                  </div>
+                </div>
+
+                <div className="reissue-url-box">
+                  <code>{createdResult.url}</code>
+                </div>
+
+                <div className="reissue-share-actions">
+                  <button
+                    type="button"
+                    className="clients-primary"
+                    onClick={async () => {
+                      await navigator.clipboard?.writeText(createdResult.url);
+                      setCopied(true);
+                      window.setTimeout(() => setCopied(false), 2000);
+                    }}
+                  >
+                    {copied ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />}
+                    <span>{copied ? "Enlace copiado" : "Copiar enlace"}</span>
+                  </button>
+
+                  {whatsappShareUrl && (
+                    <a
+                      href={whatsappShareUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="reissue-whatsapp-btn"
+                    >
+                      <MessageCircle aria-hidden="true" />
+                      <span>WhatsApp</span>
+                    </a>
+                  )}
+                </div>
+
+                <p className="invite-indefinite-note">
+                  Visualización única: este enlace no se guarda en texto plano y no podrá recuperarse
+                  después de cerrar.
+                </p>
+              </div>
             </div>
-          </fieldset>
-          <label>
-            Nombre o negocio
-            <input
-              autoFocus
-              value={name}
-              onChange={(event) => setName(event.target.value)}
-              placeholder="Ej. Joyería Valentina"
-            />
-          </label>
-          <label>
-            WhatsApp
-            <input
-              inputMode="tel"
-              value={phone}
-              onChange={(event) => setPhone(event.target.value)}
-              placeholder="300 000 0000"
-            />
-          </label>
-          <label>
-            Vigencia del enlace
-            <select value={days} onChange={(event) => setDays(event.target.value)}>
-              <option value="1">24 horas</option>
-              <option value="7">7 días</option>
-              <option value="15">15 días</option>
-              <option value="30">30 días</option>
-            </select>
-          </label>
-        </div>
-        <footer>
-          <button type="button" onClick={onClose}>
-            Cancelar
-          </button>
-          <button
-            type="button"
-            className="clients-primary"
-            disabled={!name.trim() || !phone.trim()}
-            onClick={submit}
-          >
-            Crear invitación <ArrowRight />
-          </button>
-        </footer>
-      </section>
+            <footer>
+              <button type="button" className="clients-primary" onClick={handleClose}>
+                Listo
+              </button>
+            </footer>
+          </>
+        ) : (
+          <form onSubmit={submit} style={{ display: "contents" }}>
+            <div className="invite-form">
+              <div className="reissue-prefill-box">
+                <div>
+                  <small>Cliente</small>
+                  <b>{target.recipientName}</b>
+                </div>
+                {target.recipientPhone && (
+                  <div>
+                    <small>WhatsApp</small>
+                    <b>{target.recipientPhone}</b>
+                  </div>
+                )}
+                {target.recipientEmail && (
+                  <div>
+                    <small>Correo</small>
+                    <b>{target.recipientEmail}</b>
+                  </div>
+                )}
+              </div>
+
+              <label>
+                Canal de precios
+                <select
+                  value={selectedChannel}
+                  onChange={(event) => {
+                    const next = event.target.value as Channel;
+                    setSelectedChannel(next);
+                    if (next === target.currentChannel) {
+                      setConfirmChannelChange(false);
+                    }
+                  }}
+                >
+                  <option value="retail">Detal</option>
+                  <option value="wholesale">Mayorista</option>
+                </select>
+              </label>
+
+              {isChannelChange && (
+                <div className="invite-channel-warning" role="alert">
+                  <p>Cambiar el canal cerrará las sesiones actuales del cliente.</p>
+                  <label className="invite-confirm-check">
+                    <input
+                      type="checkbox"
+                      checked={confirmChannelChange}
+                      onChange={(event) => setConfirmChannelChange(event.target.checked)}
+                    />
+                    <span>Confirmo cambiar el canal y cerrar las sesiones activas</span>
+                  </label>
+                </div>
+              )}
+
+              <label>
+                Vigencia del acceso
+                <select value={days} onChange={(event) => setDays(event.target.value)}>
+                  <option value="1">24 horas</option>
+                  <option value="7">7 días</option>
+                  <option value="15">15 días</option>
+                  <option value="30">30 días</option>
+                  <option value="never">Sin vencimiento</option>
+                </select>
+              </label>
+
+              <p className="invite-indefinite-note">
+                {days === "never"
+                  ? "El acceso permanecerá activo hasta que lo revoques."
+                  : "El enlace debe usarse dentro del periodo seleccionado. Al activarlo, el cliente conservará el acceso por ese mismo periodo."}
+              </p>
+
+              {error && (
+                <div className="portal-form-error" role="alert">
+                  {error}
+                </div>
+              )}
+
+              <div className="invite-preview">
+                <Link2 />
+                <div>
+                  <b>
+                    {target.mode === "replace"
+                      ? "La invitación pendiente anterior será revocada"
+                      : isChannelChange
+                        ? "Se cambiará el canal y se emitirá un nuevo enlace"
+                        : "Las sesiones activas actuales se conservarán"}
+                  </b>
+                  <span>
+                    Canal: {channelName(selectedChannel)} · Vigencia:{" "}
+                    {formatInvitationDurationLabel(days)}
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            <footer>
+              <button type="button" onClick={handleClose}>
+                Cancelar
+              </button>
+              <button
+                type="submit"
+                className="clients-primary"
+                disabled={pending || (isChannelChange && !confirmChannelChange)}
+              >
+                {pending
+                  ? "Generando…"
+                  : target.mode === "replace"
+                    ? "Reemplazar enlace"
+                    : "Generar enlace"}
+              </button>
+            </footer>
+          </form>
+        )}
+      </div>
     </div>
   );
 }

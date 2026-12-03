@@ -1,7 +1,7 @@
 "use client";
 
-import { ArrowRight, Check, ShieldCheck } from "lucide-react";
-import { FormEvent, useState } from "react";
+import { ArrowRight, CheckCircle2, Mail, Phone, ShieldCheck, User } from "lucide-react";
+import { FormEvent, useId, useState } from "react";
 
 const messages: Record<string, string> = {
   INVALID_INVITATION: "Este enlace no existe o está incompleto.",
@@ -9,8 +9,14 @@ const messages: Record<string, string> = {
   INVITATION_REVOKED: "Esta invitación fue revocada por ATEM.",
   INVITATION_EXPIRED: "Esta invitación ya venció. Solicita un nuevo enlace.",
   INVITATION_ALREADY_USED: "Esta invitación ya fue utilizada.",
+  INVITATION_RECIPIENT_MISMATCH: "Los datos de contacto no coinciden con el destinatario de esta invitación.",
+  INVITATION_CUSTOMER_NOT_FOUND: "No encontramos la cuenta asociada a esta invitación. Comunícate con ATEM.",
+  CUSTOMER_CONTACT_CONFLICT: "El WhatsApp o correo ingresado ya pertenece a otra cuenta registrada. Comunícate con ATEM.",
+  CUSTOMER_INACTIVE: "Tu cuenta se encuentra inactiva. Comunícate con ATEM.",
   CUSTOMER_NAME_REQUIRED: "Escribe tu nombre completo o el de tu negocio.",
   CUSTOMER_CONTACT_REQUIRED: "Escribe tu WhatsApp o correo electrónico.",
+  INVALID_PHONE: "Revisa el número de WhatsApp ingresado.",
+  INVALID_EMAIL: "Ingresa un correo electrónico válido.",
   PORTAL_NOT_CONFIGURED: "El acceso privado aún no está conectado al servidor.",
 };
 
@@ -19,7 +25,12 @@ export default function InvitationForm({ token }: { token: string }) {
   const [phone, setPhone] = useState("");
   const [email, setEmail] = useState("");
   const [pending, setPending] = useState(false);
+  const [succeeded, setSucceeded] = useState(false);
   const [error, setError] = useState("");
+
+  const nameId = useId();
+  const phoneId = useId();
+  const emailId = useId();
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
@@ -33,6 +44,7 @@ export default function InvitationForm({ token }: { token: string }) {
       });
       const result = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(result.error || "INVITATION_REDEEM_FAILED");
+      setSucceeded(true);
       window.location.assign(result.redirectTo || "/catalogo");
     } catch (cause) {
       const code = cause instanceof Error ? cause.message : "INVITATION_REDEEM_FAILED";
@@ -41,68 +53,112 @@ export default function InvitationForm({ token }: { token: string }) {
     }
   };
 
+  const canSubmit = !pending && !succeeded && fullName.trim().length >= 2 && (Boolean(phone.trim()) || Boolean(email.trim()));
+
   return (
-    <form className="portal-invitation-card" onSubmit={submit}>
-      <div className="portal-invite-icon">
-        <ShieldCheck />
+    <form className="access-panel" onSubmit={submit} aria-busy={pending || succeeded}>
+      <div className="access-panel__head">
+        <h2>Activa tu acceso</h2>
+        <p className="access-panel__copy">Confirma tus datos para entrar al catálogo.</p>
       </div>
-      <span className="kicker">Invitación privada</span>
-      <h1>Bienvenido a ATEM</h1>
-      <p>Activa tu acceso. Los precios autorizados para ti se asignarán automáticamente.</p>
-      <label>
-        Nombre completo o negocio
-        <input
-          required
-          minLength={2}
-          autoComplete="name"
-          value={fullName}
-          onChange={(event) => setFullName(event.target.value)}
-          placeholder="Tu nombre"
-        />
-      </label>
-      <label>
-        WhatsApp
-        <input
-          inputMode="tel"
-          autoComplete="tel"
-          value={phone}
-          onChange={(event) => setPhone(event.target.value)}
-          placeholder="300 000 0000"
-        />
-      </label>
-      <div className="portal-divider">
-        <span>o</span>
+
+      <div className="access-fields">
+        <div className="access-field">
+          <label htmlFor={nameId}>Nombre o negocio</label>
+          <div className="access-input-wrap">
+            <User aria-hidden="true" />
+            <input
+              id={nameId}
+              required
+              minLength={2}
+              autoComplete="name"
+              disabled={pending || succeeded}
+              value={fullName}
+              onChange={(event) => {
+                setFullName(event.target.value);
+                if (error) setError("");
+              }}
+              placeholder="Tu nombre o negocio"
+            />
+          </div>
+        </div>
+
+        <div className="access-field">
+          <label htmlFor={phoneId}>WhatsApp</label>
+          <div className="access-input-wrap">
+            <Phone aria-hidden="true" />
+            <input
+              id={phoneId}
+              inputMode="tel"
+              autoComplete="tel"
+              disabled={pending || succeeded}
+              value={phone}
+              onChange={(event) => {
+                setPhone(event.target.value);
+                if (error) setError("");
+              }}
+              placeholder="300 000 0000"
+            />
+          </div>
+        </div>
+
+        <div className="access-divider" role="separator" aria-label="o ingresa con correo electrónico">
+          <span>o</span>
+        </div>
+
+        <div className="access-field">
+          <label htmlFor={emailId}>Correo electrónico</label>
+          <div className="access-input-wrap">
+            <Mail aria-hidden="true" />
+            <input
+              id={emailId}
+              type="email"
+              autoComplete="email"
+              disabled={pending || succeeded}
+              value={email}
+              onChange={(event) => {
+                setEmail(event.target.value);
+                if (error) setError("");
+              }}
+              placeholder="correo@ejemplo.com"
+            />
+          </div>
+        </div>
       </div>
-      <label>
-        Correo electrónico
-        <input
-          type="email"
-          autoComplete="email"
-          value={email}
-          onChange={(event) => setEmail(event.target.value)}
-          placeholder="correo@ejemplo.com"
-        />
-      </label>
+
       {error && (
-        <div className="portal-form-error" role="alert">
+        <div className="access-alert access-alert--error" role="alert">
           {error}
         </div>
       )}
-      <button
-        type="submit"
-        disabled={pending || fullName.trim().length < 2 || (!phone.trim() && !email.trim())}
-      >
-        {pending ? (
-          "Activando acceso…"
+
+      {succeeded && (
+        <div className="access-alert access-alert--success" role="status">
+          <CheckCircle2 aria-hidden="true" />
+          <span>Acceso activado. Abriendo tu catálogo…</span>
+        </div>
+      )}
+
+      <button type="submit" className="access-btn-primary" disabled={!canSubmit}>
+        {succeeded ? (
+          <>
+            <CheckCircle2 aria-hidden="true" />
+            <span>Acceso activado</span>
+          </>
+        ) : pending ? (
+          <span>Activando acceso…</span>
         ) : (
           <>
-            Entrar al catálogo <ArrowRight />
+            <span>Entrar al catálogo</span>
+            <ArrowRight aria-hidden="true" />
           </>
         )}
       </button>
-      <small>
-        <Check /> Tu acceso quedará vinculado al canal aprobado por ATEM.
-      </small>
+
+      <p className="access-panel__note">
+        <ShieldCheck aria-hidden="true" />
+        <span>Tu acceso quedará vinculado al canal autorizado por ATEM.</span>
+      </p>
     </form>
   );
 }
