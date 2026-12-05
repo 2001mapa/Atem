@@ -27,7 +27,7 @@ returns table (
   session_id uuid, customer_id uuid, organization_id uuid,
   channel public.customer_channel, expires_at timestamptz
 )
-language plpgsql security definer set search_path = public
+language plpgsql security definer set search_path = public, extensions
 as $$
 declare
   v_phone text := regexp_replace(coalesce(p_phone, ''), '[^0-9]', '', 'g');
@@ -67,7 +67,7 @@ create or replace function public.authenticate_customer_portal_pin(
 )
 returns table (login_status text, session_id uuid, customer_id uuid,
   organization_id uuid, channel public.customer_channel, expires_at timestamptz)
-language plpgsql security definer set search_path = public
+language plpgsql security definer set search_path = public, extensions
 as $$
 declare
   v_phone text := regexp_replace(coalesce(p_phone, ''), '[^0-9]', '', 'g');

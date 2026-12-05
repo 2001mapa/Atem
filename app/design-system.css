@@ -2048,7 +2048,7 @@ select:disabled {
 }
 
 .invitation-modal .reissue-submit-btn,
-.invitation-modal .reissue-done-btn {
+.invitation-modal > footer.reissue-modal-footer > button.reissue-done-btn {
   border: 1px solid var(--obsidian);
   background: var(--obsidian);
   color: #fff;
@@ -2063,7 +2063,7 @@ select:disabled {
   justify-content: flex-end;
 }
 
-.invitation-modal .reissue-done-btn {
+.invitation-modal > footer.reissue-modal-footer > button.reissue-done-btn {
   min-width: 112px;
 }
 
