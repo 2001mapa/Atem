@@ -24,6 +24,7 @@ export type PortalShellHeaderProps = {
   customerPhone: string | null;
   customerEmail: string | null;
   expiresAt: string | null;
+  canViewHistory?: boolean;
 };
 
 function getInitials(name: string): string {
@@ -48,6 +49,7 @@ export default function PortalShellHeader({
   customerPhone,
   customerEmail,
   expiresAt,
+  canViewHistory = true,
 }: PortalShellHeaderProps) {
   const pathname = usePathname();
   const router = useRouter();
@@ -150,13 +152,13 @@ export default function PortalShellHeader({
           >
             Catálogo
           </Link>
-          <Link
+          {canViewHistory && <Link
             href="/catalogo/pedidos"
             className={isOrders ? "active" : ""}
             aria-current={isOrders ? "page" : undefined}
           >
             Mis pedidos
-          </Link>
+          </Link>}
         </nav>
 
         <button
@@ -202,14 +204,14 @@ export default function PortalShellHeader({
           <span>Carrito</span>
         </button>
 
-        <Link
+        {canViewHistory && <Link
           href="/catalogo/pedidos"
           className={isOrders ? "active" : ""}
           aria-current={isOrders ? "page" : undefined}
         >
           <ClipboardList aria-hidden="true" />
           <span>Pedidos</span>
-        </Link>
+        </Link>}
 
         <button
           type="button"
@@ -304,7 +306,7 @@ export default function PortalShellHeader({
               </p>
 
               <div className="portal-profile-actions">
-                <Link
+                {canViewHistory && <Link
                   href="/catalogo/pedidos"
                   className="portal-profile-orders-link"
                   onClick={() => setProfileOpen(false)}
@@ -317,7 +319,7 @@ export default function PortalShellHeader({
                     </span>
                   </span>
                   <ArrowRight aria-hidden="true" />
-                </Link>
+                </Link>}
 
                 {logoutError && (
                   <p className="portal-sheet-error" role="alert">

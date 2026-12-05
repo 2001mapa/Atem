@@ -4,7 +4,7 @@ import { ArrowLeft, ArrowRight, KeyRound, Phone } from "lucide-react";
 import { FormEvent, useState } from "react";
 import { extractInvitationToken } from "@/lib/invitations/public-input";
 
-export default function PublicAccessForm() {
+export default function PublicAccessForm({ seasonalFastAccess }: { seasonalFastAccess: boolean }) {
   const [input, setInput] = useState("");
   const [error, setError] = useState("");
   const [pending, setPending] = useState(false);
@@ -110,10 +110,14 @@ export default function PublicAccessForm() {
         <span>{pending ? "Abriendo catálogo…" : "Abrir catálogo"}</span>
         <ArrowRight aria-hidden="true" />
       </button>
-      <div className="atem-home__divider" aria-hidden="true"><span>o</span></div>
-      <button type="button" className="atem-home__returning-choice" onClick={() => { setMode("login"); setError(""); }}>
-        Ya soy cliente · Entrar con WhatsApp y PIN
-      </button>
+      {!seasonalFastAccess && (
+        <>
+          <div className="atem-home__divider" aria-hidden="true"><span>o</span></div>
+          <button type="button" className="atem-home__returning-choice" onClick={() => { setMode("login"); setError(""); }}>
+            Ya soy cliente · Entrar con WhatsApp y PIN
+          </button>
+        </>
+      )}
     </form>
   );
 }

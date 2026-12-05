@@ -65,11 +65,7 @@ export async function POST(
   }
 
   const requestedChannel = rawBody.channel;
-  if (
-    requestedChannel !== undefined &&
-    requestedChannel !== "retail" &&
-    requestedChannel !== "wholesale"
-  ) {
+  if (requestedChannel !== "wholesale") {
     return NextResponse.json({ error: "INVALID_CHANNEL" }, { status: 400, ...NO_STORE });
   }
 

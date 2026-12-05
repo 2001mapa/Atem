@@ -8,6 +8,7 @@ export const dynamic = "force-dynamic";
 export default async function CustomerOrdersPage() {
   const session = await getPortalSession();
   if (!session) redirect("/");
+  if (session.accessScope !== "full") redirect("/catalogo");
 
   return (
     <main className="customer-catalog-page portal-orders-page">

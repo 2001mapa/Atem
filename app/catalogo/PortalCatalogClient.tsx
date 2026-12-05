@@ -10,13 +10,15 @@ import {
   MessageCircle,
   Minus,
   Plus,
+  Phone,
   ShoppingBag,
   Trash2,
   Truck,
+  User,
   X,
 } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import {
   buildWhatsAppOrderUrl,
   formatOrderChannelLabel,
@@ -132,9 +134,11 @@ function remainingMinutes(expiresAt: string | null, nowMs: number): number | nul
 export default function PortalCatalogClient({
   channel,
   initialProducts,
+  hasSession,
 }: {
   channel: "retail" | "wholesale";
   initialProducts: PortalCatalogProduct[];
+  hasSession: boolean;
 }) {
   const router = useRouter();
   const [products, setProducts] = useState<PortalCatalogProduct[]>(initialProducts);
@@ -146,6 +150,13 @@ export default function PortalCatalogClient({
   const [redirectingToWhatsApp, setRedirectingToWhatsApp] = useState(false);
   const [error, setError] = useState("");
   const [confirmedOrder, setConfirmedOrder] = useState<SubmittedOrder | null>(null);
+  const [sessionReady, setSessionReady] = useState(hasSession);
+  const [identityOpen, setIdentityOpen] = useState(false);
+  const [identityName, setIdentityName] = useState("");
+  const [identityPhone, setIdentityPhone] = useState("");
+  const [identityPending, setIdentityPending] = useState(false);
+  const [identityError, setIdentityError] = useState("");
+  const pendingCartActionRef = useRef<{ productId: string; quantity: number } | null>(null);
   const [detailState, setDetailState] = useState<ProductDetailUiState>(
     INITIAL_PRODUCT_DETAIL_STATE
   );
@@ -156,6 +167,10 @@ export default function PortalCatalogClient({
   const detailCloseBtnRef = useRef<HTMLButtonElement | null>(null);
   const lightboxCloseBtnRef = useRef<HTMLButtonElement | null>(null);
   const wasDetailOpenRef = useRef(false);
+
+  useEffect(() => {
+    if (hasSession) setSessionReady(true);
+  }, [hasSession]);
 
   const openProductDetail = useCallback((productId: string, trigger?: HTMLElement | null) => {
     lastDetailTriggerRef.current = trigger ?? (document.activeElement as HTMLElement | null);
@@ -210,10 +225,11 @@ export default function PortalCatalogClient({
   }, []);
 
   const loadCart = useCallback(async () => {
+    if (!sessionReady) return;
     try {
       const res = await fetch("/api/portal/cart", { cache: "no-store" });
       if (res.status === 401) {
-        router.replace("/");
+        setSessionReady(false);
         return;
       }
       if (!res.ok) return;
@@ -224,7 +240,7 @@ export default function PortalCatalogClient({
     } catch {
       // Mantiene el catálogo navegable si falla la carga inicial del carrito.
     }
-  }, [applyCartResponse, router]);
+  }, [applyCartResponse, sessionReady]);
 
   useEffect(() => {
     void loadCart();
@@ -300,7 +316,7 @@ export default function PortalCatalogClient({
   );
   const wholesaleUnitsLeft = channel === "wholesale" ? wholesaleCartUnitsRemaining(totalUnits) : 0;
 
-  const upsertItem = async (productId: string, quantity: number) => {
+  const performUpsertItem = async (productId: string, quantity: number) => {
     setBusyProductId(productId);
     setError("");
     try {
@@ -310,7 +326,9 @@ export default function PortalCatalogClient({
         body: JSON.stringify({ productId, quantity }),
       });
       if (res.status === 401) {
-        router.replace("/");
+        setSessionReady(false);
+        pendingCartActionRef.current = { productId, quantity };
+        setIdentityOpen(true);
         return;
       }
       const json = await res.json().catch(() => ({}));
@@ -330,6 +348,50 @@ export default function PortalCatalogClient({
       setError(ERROR_MESSAGES.PORTAL_CART_ERROR);
     } finally {
       setBusyProductId(null);
+    }
+  };
+
+  const upsertItem = async (productId: string, quantity: number) => {
+    if (!sessionReady && channel === "retail") {
+      pendingCartActionRef.current = { productId, quantity };
+      setIdentityError("");
+      setIdentityOpen(true);
+      return;
+    }
+    await performUpsertItem(productId, quantity);
+  };
+
+  const identifyRetailCustomer = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (identityPending) return;
+    setIdentityPending(true);
+    setIdentityError("");
+    try {
+      const response = await fetch("/api/portal/retail/session", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ fullName: identityName, phone: identityPhone }),
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        const message = result.error === "WHOLESALE_CUSTOMER_USE_INVITATION"
+          ? "Este WhatsApp pertenece a un cliente mayorista. Entra con el enlace enviado por ATEM."
+          : result.error === "CUSTOMER_INACTIVE"
+            ? "Este acceso está inactivo. Comunícate con ATEM."
+            : "Revisa tu nombre y número de WhatsApp e intenta nuevamente.";
+        setIdentityError(message);
+        return;
+      }
+      setSessionReady(true);
+      setIdentityOpen(false);
+      const pendingAction = pendingCartActionRef.current;
+      pendingCartActionRef.current = null;
+      if (pendingAction) await performUpsertItem(pendingAction.productId, pendingAction.quantity);
+      router.refresh();
+    } catch {
+      setIdentityError("No pudimos guardar tus datos. Intenta nuevamente.");
+    } finally {
+      setIdentityPending(false);
     }
   };
 
@@ -483,6 +545,38 @@ export default function PortalCatalogClient({
 
   return (
     <>
+      {identityOpen && (
+        <div className="portal-sheet-overlay" onMouseDown={() => !identityPending && setIdentityOpen(false)}>
+          <form
+            className="portal-retail-identity"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="retail-identity-title"
+            onSubmit={identifyRetailCustomer}
+            onMouseDown={(event) => event.stopPropagation()}
+          >
+            <button type="button" className="portal-sheet-close" aria-label="Cerrar" onClick={() => setIdentityOpen(false)}>
+              <X aria-hidden="true" />
+            </button>
+            <span className="kicker">Antes de agregar tu pedido</span>
+            <h2 id="retail-identity-title">¿A nombre de quién lo guardamos?</h2>
+            <p>Solo necesitamos estos datos una vez en este dispositivo.</p>
+            <label>
+              Nombre o negocio
+              <span className="portal-retail-identity__input"><User aria-hidden="true" /><input autoFocus required minLength={2} maxLength={120} autoComplete="name" value={identityName} onChange={(e) => setIdentityName(e.target.value)} placeholder="Tu nombre o negocio" /></span>
+            </label>
+            <label>
+              WhatsApp
+              <span className="portal-retail-identity__input"><Phone aria-hidden="true" /><input required inputMode="tel" autoComplete="tel" value={identityPhone} onChange={(e) => setIdentityPhone(e.target.value)} placeholder="300 000 0000" /></span>
+            </label>
+            {identityError && <div className="access-alert access-alert--error" role="alert">{identityError}</div>}
+            <button type="submit" className="access-btn-primary" disabled={identityPending || identityName.trim().length < 2 || !identityPhone.trim()}>
+              <span>{identityPending ? "Guardando…" : "Continuar con mi pedido"}</span><ArrowRight aria-hidden="true" />
+            </button>
+            <small>Tus datos se usarán para identificar tus pedidos en ATEM.</small>
+          </form>
+        </div>
+      )}
       {error && (
         <div className="portal-alert-bar" role="alert">
           <span>{error}</span>

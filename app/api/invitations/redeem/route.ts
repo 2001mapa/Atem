@@ -8,7 +8,8 @@ import {
 import { computePortalCookieMaxAge } from "@/lib/invitations/expiration";
 import { createInvitationToken, hashInvitationToken, isValidTokenFormat } from "@/lib/invitations/tokens";
 import { PORTAL_COOKIE } from "@/lib/portal/session";
-import { isValidPortalPin } from "@/lib/portal/pin";
+import { isValidPortalPin, normalizePortalPhone } from "@/lib/portal/pin";
+import { invitationRequiresPin } from "@/lib/portal/access-mode";
 import { createAdminSupabaseClient } from "@/lib/supabase/admin";
 
 const knownErrors: Record<string, number> = {
@@ -60,7 +61,13 @@ export async function POST(request: Request) {
   const token = tokenResult.value;
   const fullName = nameResult.value;
   const phone = phoneResult.value;
-  if (!isValidPortalPin(rawBody.pin)) {
+  let pinRequired = true;
+  try {
+    pinRequired = await invitationRequiresPin(hashInvitationToken(token));
+  } catch {
+    pinRequired = true;
+  }
+  if (pinRequired && !isValidPortalPin(rawBody.pin)) {
     return NextResponse.json({ error: "INVALID_PIN" }, { status: 400 });
   }
 
@@ -80,13 +87,37 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "PORTAL_NOT_CONFIGURED" }, { status: 503 });
   }
 
-  const { data, error } = await admin.rpc("redeem_customer_invitation_with_pin", {
-    p_token_hash: tokenHash,
-    p_session_token_hash: sessionTokenHash,
-    p_full_name: fullName,
-    p_phone: phone,
-    p_pin: rawBody.pin,
-  });
+  let seasonalRedeemPhone = phone;
+  if (!pinRequired) {
+    const { data: invitation } = await admin
+      .from("customer_invitations")
+      .select("recipient_phone")
+      .eq("token_hash", tokenHash)
+      .maybeSingle();
+    const enteredPhone = normalizePortalPhone(phone);
+    const invitedPhone = normalizePortalPhone(invitation?.recipient_phone);
+    if (!enteredPhone || !invitedPhone || enteredPhone !== invitedPhone) {
+      return NextResponse.json({ error: "INVITATION_RECIPIENT_MISMATCH" }, { status: 403 });
+    }
+    // La RPC 018 compara el texto del destinatario; se conserva su representación autoritativa.
+    seasonalRedeemPhone = invitation?.recipient_phone ?? phone;
+  }
+
+  const { data, error } = pinRequired
+    ? await admin.rpc("redeem_customer_invitation_with_pin", {
+        p_token_hash: tokenHash,
+        p_session_token_hash: sessionTokenHash,
+        p_full_name: fullName,
+        p_phone: phone,
+        p_pin: rawBody.pin,
+      })
+    : await admin.rpc("redeem_customer_invitation", {
+        p_token_hash: tokenHash,
+        p_session_token_hash: sessionTokenHash,
+        p_full_name: fullName,
+        p_phone: seasonalRedeemPhone,
+        p_email: null,
+      });
 
   if (error) {
     const code = Object.keys(knownErrors).find((key) => error.message.includes(key));

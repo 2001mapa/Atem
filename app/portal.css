@@ -1396,3 +1396,96 @@ body:has(.access-shell){padding-bottom:0!important}
   .admin-shell-user{display:none}
   .admin-header-actions{gap:8px;flex-shrink:0}
 }
+/* Identificación mínima para compras del catálogo Detal público */
+.portal-public-cart-trigger {
+  min-width: 132px;
+  justify-content: center;
+  gap: 8px;
+}
+
+.portal-public-cart-trigger svg {
+  width: 19px;
+  height: 19px;
+}
+
+.portal-retail-identity {
+  position: relative;
+  width: min(480px, calc(100vw - 28px));
+  margin: auto;
+  padding: 30px;
+  border: 1px solid rgba(31, 28, 23, 0.12);
+  border-radius: 24px;
+  background: #fbf9f5;
+  box-shadow: 0 28px 80px rgba(20, 17, 12, 0.25);
+  display: grid;
+  gap: 16px;
+}
+
+.portal-retail-identity > .portal-sheet-close {
+  position: absolute;
+  top: 18px;
+  right: 18px;
+}
+
+.portal-retail-identity h2 {
+  max-width: 380px;
+  margin: 0;
+  padding-right: 42px;
+  font-family: var(--font-display), Georgia, serif;
+  font-size: clamp(1.75rem, 4vw, 2.25rem);
+  font-weight: 400;
+  line-height: 1.08;
+}
+
+.portal-retail-identity > p,
+.portal-retail-identity > small {
+  margin: 0;
+  color: #71695e;
+  line-height: 1.45;
+}
+
+.portal-retail-identity label {
+  display: grid;
+  gap: 7px;
+  color: #2a261f;
+  font-weight: 600;
+}
+
+.portal-retail-identity__input {
+  min-height: 54px;
+  padding: 0 15px;
+  border: 1px solid #d8d1c7;
+  border-radius: 12px;
+  background: #fff;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.portal-retail-identity__input svg {
+  width: 19px;
+  color: #8b6a1e;
+}
+
+.portal-retail-identity__input input {
+  width: 100%;
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  font: inherit;
+  font-weight: 400;
+}
+
+@media (max-width: 640px) {
+  .portal-retail-identity {
+    width: 100%;
+    margin: auto 0 0;
+    padding: 26px 20px calc(22px + env(safe-area-inset-bottom));
+    border-radius: 24px 24px 0 0;
+  }
+
+  .portal-mobile-bottom-nav--public {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

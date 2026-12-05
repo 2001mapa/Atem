@@ -17,6 +17,7 @@ export type PortalSession = {
   customerName: string;
   customerPhone: string | null;
   customerEmail: string | null;
+  accessScope: "full" | "ordering";
 };
 
 type PortalSessionRow = {
@@ -26,6 +27,7 @@ type PortalSessionRow = {
   channel: PortalChannel;
   expires_at: string | null;
   revoked_at: string | null;
+  access_scope: "full" | "ordering";
   customers:
     | { full_name: string; phone: string | null; email: string | null; active: boolean }
     | { full_name: string; phone: string | null; email: string | null; active: boolean }[]
@@ -48,7 +50,7 @@ export async function getPortalSession(): Promise<PortalSession | null> {
 
   const { data, error } = await admin
     .from("customer_portal_sessions")
-    .select("id, organization_id, customer_id, channel, expires_at, revoked_at, customers(full_name, phone, email, active)")
+    .select("id, organization_id, customer_id, channel, expires_at, revoked_at, access_scope, customers(full_name, phone, email, active)")
     .eq("token_hash", tokenHash)
     .maybeSingle<PortalSessionRow>();
 
@@ -66,5 +68,6 @@ export async function getPortalSession(): Promise<PortalSession | null> {
     customerName: customer.full_name,
     customerPhone: customer.phone ?? null,
     customerEmail: customer.email ?? null,
+    accessScope: data.access_scope ?? "full",
   };
 }

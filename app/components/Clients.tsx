@@ -1112,7 +1112,7 @@ function LiveInvitationModal({
   onClose: () => void;
   onCreated: (recipient: string, url: string) => Promise<void>;
 }) {
-  const [channel, setChannel] = useState<Channel>("retail");
+  const channel: Channel = "wholesale";
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
   const [email, setEmail] = useState("");
@@ -1184,35 +1184,13 @@ function LiveInvitationModal({
           </button>
         </div>
         <div className="invite-form">
-          <fieldset>
-            <legend>¿Qué precios podrá ver?</legend>
-            <div className="invite-channel-options">
-              <button
-                type="button"
-                className={channel === "retail" ? "active" : ""}
-                onClick={() => setChannel("retail")}
-              >
-                <span>
-                  <ShoppingBag />
-                </span>
-                <b>Cliente detal</b>
-                <small>Precios al público e incentivo de envío</small>
-                {channel === "retail" && <Check />}
-              </button>
-              <button
-                type="button"
-                className={channel === "wholesale" ? "active" : ""}
-                onClick={() => setChannel("wholesale")}
-              >
-                <span>
-                  <Users />
-                </span>
-                <b>Cliente mayorista</b>
-                <small>Precios mayoristas y escalas por volumen</small>
-                {channel === "wholesale" && <Check />}
-              </button>
+          <div className="invite-preview">
+            <Users />
+            <div>
+              <b>Acceso exclusivo Mayorista</b>
+              <span>El catálogo Detal ya no necesita invitación.</span>
             </div>
-          </fieldset>
+          </div>
           <label>
             Nombre o negocio
             <input
@@ -1234,7 +1212,7 @@ function LiveInvitationModal({
             />
           </label>
           <label>
-            Correo electrónico (opcional si hay WhatsApp)
+            Correo electrónico (opcional)
             <input
               type="email"
               value={email}
@@ -1279,7 +1257,7 @@ function LiveInvitationModal({
           <button
             type="submit"
             className="clients-primary"
-            disabled={pending || name.trim().length < 2 || (!phone.trim() && !email.trim())}
+            disabled={pending || name.trim().length < 2 || !phone.trim()}
           >
             {pending ? "Creando…" : <>Crear invitación <ArrowRight /></>}
           </button>
@@ -1479,7 +1457,7 @@ function ReissueInvitationModal({
   onClose: () => void;
   onIssued: () => Promise<void>;
 }) {
-  const [selectedChannel, setSelectedChannel] = useState<Channel>(target.currentChannel);
+  const [selectedChannel] = useState<Channel>("wholesale");
   const [confirmChannelChange, setConfirmChannelChange] = useState(false);
   const [days, setDays] = useState("7");
   const [pending, setPending] = useState(false);
@@ -1710,17 +1688,7 @@ function ReissueInvitationModal({
 
               <label>
                 Canal de precios
-                <select
-                  value={selectedChannel}
-                  onChange={(event) => {
-                    const next = event.target.value as Channel;
-                    setSelectedChannel(next);
-                    if (next === target.currentChannel) {
-                      setConfirmChannelChange(false);
-                    }
-                  }}
-                >
-                  <option value="retail">Detal</option>
+                <select value={selectedChannel} disabled>
                   <option value="wholesale">Mayorista</option>
                 </select>
               </label>

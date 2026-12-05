@@ -21,7 +21,7 @@ const messages: Record<string, string> = {
   PORTAL_NOT_CONFIGURED: "El acceso privado aún no está conectado al servidor.",
 };
 
-export default function InvitationForm({ token }: { token: string }) {
+export default function InvitationForm({ token, pinRequired }: { token: string; pinRequired: boolean }) {
   const [fullName, setFullName] = useState("");
   const [phone, setPhone] = useState("");
   const [pin, setPin] = useState("");
@@ -43,7 +43,7 @@ export default function InvitationForm({ token }: { token: string }) {
       const response = await fetch("/api/invitations/redeem", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ token, fullName, phone, pin }),
+        body: JSON.stringify({ token, fullName, phone, ...(pinRequired ? { pin } : {}) }),
       });
       const result = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(result.error || "INVITATION_REDEEM_FAILED");
@@ -56,7 +56,8 @@ export default function InvitationForm({ token }: { token: string }) {
     }
   };
 
-  const canSubmit = !pending && !succeeded && fullName.trim().length >= 2 && Boolean(phone.trim()) && /^\d{6}$/.test(pin) && pin === pinConfirm;
+  const canSubmit = !pending && !succeeded && fullName.trim().length >= 2 && Boolean(phone.trim()) &&
+    (!pinRequired || (/^\d{6}$/.test(pin) && pin === pinConfirm));
 
   return (
     <form className="access-panel" onSubmit={submit} aria-busy={pending || succeeded}>
@@ -66,7 +67,7 @@ export default function InvitationForm({ token }: { token: string }) {
       </div>
 
       <div className="access-fields">
-        <div className="access-field">
+        {pinRequired && <div className="access-field">
           <label htmlFor={nameId}>Nombre o negocio</label>
           <div className="access-input-wrap">
             <User aria-hidden="true" />
@@ -84,9 +85,9 @@ export default function InvitationForm({ token }: { token: string }) {
               placeholder="Tu nombre o negocio"
             />
           </div>
-        </div>
+        </div>}
 
-        <div className="access-field">
+        {pinRequired && <div className="access-field">
           <label htmlFor={phoneId}>WhatsApp</label>
           <div className="access-input-wrap">
             <Phone aria-hidden="true" />
@@ -103,7 +104,7 @@ export default function InvitationForm({ token }: { token: string }) {
               placeholder="300 000 0000"
             />
           </div>
-        </div>
+        </div>}
 
         <div className="access-field">
           <label htmlFor={pinId}>Crea un PIN de 6 números</label>
@@ -179,7 +180,11 @@ export default function InvitationForm({ token }: { token: string }) {
 
       <p className="access-panel__note">
         <ShieldCheck aria-hidden="true" />
-        <span>Tu acceso quedará vinculado al canal autorizado por ATEM.</span>
+        <span>
+          {pinRequired
+            ? "Tu acceso quedará vinculado al canal autorizado por ATEM."
+            : "Este dispositivo quedará recordado para tus próximas compras de temporada."}
+        </span>
       </p>
     </form>
   );

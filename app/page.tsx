@@ -2,11 +2,13 @@ import Link from "next/link";
 import { ArrowRight, UserRound } from "lucide-react";
 import PublicAccessForm from "./components/PublicAccessForm";
 import { getPortalSession } from "@/lib/portal/session";
+import { getPortalAccessMode } from "@/lib/portal/access-mode";
 
 export const dynamic = "force-dynamic";
 
 export default async function PublicHomePage() {
   const portalSession = await getPortalSession();
+  const accessMode = await getPortalAccessMode();
 
   return (
     <main className="atem-home">
@@ -32,12 +34,19 @@ export default async function PublicHomePage() {
         </section>
 
         <section className="atem-home__card" aria-label="Acceso al catálogo privado">
-          <h2>Accede a tu catálogo</h2>
+          <h2>Explora el catálogo ATEM</h2>
           <p className="atem-home__card-copy">
-            Pega el enlace o código que recibiste por WhatsApp.
+            Compra al detal sin invitación o entra con tu enlace mayorista.
           </p>
 
-          <PublicAccessForm />
+          <Link href="/catalogo" className="atem-home__submit atem-home__retail-link">
+            <span>Ver catálogo Detal</span>
+            <ArrowRight aria-hidden="true" />
+          </Link>
+
+          <div className="atem-home__divider" aria-hidden="true"><span>Mayoristas</span></div>
+
+          <PublicAccessForm seasonalFastAccess={accessMode.seasonalWholesaleFastAccess} />
 
           {portalSession && (
             <div className="atem-home__returning">
@@ -57,7 +66,7 @@ export default async function PublicHomePage() {
           )}
 
           <p className="atem-home__help">
-            ¿No tienes invitación? Solicítala directamente a ATEM.
+            Las invitaciones son exclusivas para clientes mayoristas.
           </p>
         </section>
       </div>

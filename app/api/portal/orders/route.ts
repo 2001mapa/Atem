@@ -39,6 +39,9 @@ export async function GET() {
       { status: 401, headers: NO_STORE }
     );
   }
+  if (session.accessScope !== "full") {
+    return NextResponse.json({ error: "PORTAL_HISTORY_REQUIRES_VERIFIED_ACCESS" }, { status: 403 });
+  }
 
   let admin;
   try {

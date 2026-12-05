@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { ArrowLeft, PackageCheck, ShieldAlert, Tag } from "lucide-react";
-import { isValidTokenFormat } from "@/lib/invitations/tokens";
+import { hashInvitationToken, isValidTokenFormat } from "@/lib/invitations/tokens";
+import { invitationRequiresPin } from "@/lib/portal/access-mode";
 import InvitationForm from "./InvitationForm";
 
 export const dynamic = "force-dynamic";
@@ -8,6 +9,9 @@ export const dynamic = "force-dynamic";
 export default async function InvitationPage({ params }: { params: Promise<{ token: string }> }) {
   const { token } = await params;
   const validFormat = Boolean(token && isValidTokenFormat(token));
+  const pinRequired = validFormat
+    ? await invitationRequiresPin(hashInvitationToken(token))
+    : true;
 
   return (
     <main className="access-shell invitation-access-shell">
@@ -46,7 +50,7 @@ export default async function InvitationPage({ params }: { params: Promise<{ tok
         </section>
 
         {validFormat ? (
-          <InvitationForm token={token} />
+          <InvitationForm token={token} pinRequired={pinRequired} />
         ) : (
           <section className="access-panel access-panel--invalid" role="alert">
             <div className="access-status-icon access-status-icon--error" aria-hidden="true">

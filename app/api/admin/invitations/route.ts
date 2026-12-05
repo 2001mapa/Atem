@@ -11,6 +11,7 @@ import {
 import { parseInvitationExpiration } from "@/lib/invitations/expiration";
 import { createInvitationToken, hashInvitationToken, invitationUrl } from "@/lib/invitations/tokens";
 import { createAdminSupabaseClient } from "@/lib/supabase/admin";
+import { normalizePortalPhone } from "@/lib/portal/pin";
 
 const NO_STORE = { headers: { "cache-control": "no-store" } };
 
@@ -59,7 +60,7 @@ export async function POST(request: Request) {
   }
 
   const channel = rawBody.channel;
-  if (channel !== "retail" && channel !== "wholesale") {
+  if (channel !== "wholesale") {
     return NextResponse.json({ error: "INVALID_CHANNEL" }, { status: 400 });
   }
 
@@ -79,10 +80,10 @@ export async function POST(request: Request) {
   }
 
   const recipientName = nameResult.value;
-  const recipientPhone = phoneResult.value;
+  const recipientPhone = normalizePortalPhone(phoneResult.value);
   const recipientEmail = emailResult.value;
 
-  if (!recipientPhone && !recipientEmail) {
+  if (!recipientPhone) {
     return NextResponse.json({ error: "RECIPIENT_CONTACT_REQUIRED" }, { status: 400, ...NO_STORE });
   }
 

@@ -13,6 +13,9 @@ export async function GET(_request: Request, context: { params: Promise<{ id: st
       { status: 401, headers: NO_STORE }
     );
   }
+  if (session.accessScope !== "full") {
+    return NextResponse.json({ error: "PORTAL_HISTORY_REQUIRES_VERIFIED_ACCESS" }, { status: 403 });
+  }
 
   const { id } = await context.params;
   const orderId = parseUuid(id);

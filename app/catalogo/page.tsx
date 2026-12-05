@@ -1,9 +1,11 @@
 import { redirect } from "next/navigation";
 import { Truck } from "lucide-react";
 import { getPortalSession } from "@/lib/portal/session";
+import { ATEM_ORGANIZATION_ID, getPortalAccessMode } from "@/lib/portal/access-mode";
 import { createAdminSupabaseClient } from "@/lib/supabase/admin";
 import PortalCatalogClient, { type PortalCatalogProduct } from "./PortalCatalogClient";
 import PortalShellHeader from "./PortalShellHeader";
+import PublicRetailHeader from "./PublicRetailHeader";
 import { resolveProductMinimum } from "@/lib/portal/pricing";
 import { isCatalogProductVisibleForChannel } from "@/lib/portal/catalog-visibility";
 
@@ -26,15 +28,17 @@ type CategoryRow = {
 
 export default async function CustomerCatalogPage() {
   const session = await getPortalSession();
-  if (!session) redirect("/");
-
-  const channel = session.channel;
+  const accessMode = await getPortalAccessMode();
+  if (!session && !accessMode.publicRetailEnabled) redirect("/");
+  const isPublicRetail = !session && accessMode.publicRetailEnabled;
+  const channel = session?.channel ?? "retail";
+  const organizationId = session?.organizationId ?? ATEM_ORGANIZATION_ID;
   const admin = createAdminSupabaseClient();
 
   // Libera reservas vencidas antes de calcular stock disponible visible.
   await admin
     .rpc("release_expired_inventory_reservations", {
-      p_organization_id: session.organizationId,
+      p_organization_id: organizationId,
     })
     .then(
       () => undefined,
@@ -50,7 +54,7 @@ export default async function CustomerCatalogPage() {
       .select(
         "id, sku, name, description, image_url, retail_price, categories(name), inventory_balances(on_hand, reserved)"
       )
-      .eq("organization_id", session.organizationId)
+      .eq("organization_id", organizationId)
       .eq("active", true)
       .order("created_at", { ascending: false });
 
@@ -93,7 +97,7 @@ export default async function CustomerCatalogPage() {
       .select(
         "id, sku, name, description, image_url, wholesale_price, wholesale_minimum, categories(name), inventory_balances(on_hand, reserved), product_price_tiers(channel, minimum_quantity, unit_price)"
       )
-      .eq("organization_id", session.organizationId)
+      .eq("organization_id", organizationId)
       .eq("active", true)
       .order("created_at", { ascending: false });
 
@@ -149,13 +153,18 @@ export default async function CustomerCatalogPage() {
 
   return (
     <main className="customer-catalog-page">
-      <PortalShellHeader
-        customerName={session.customerName}
-        channel={channel}
-        customerPhone={session.customerPhone}
-        customerEmail={session.customerEmail}
-        expiresAt={session.expiresAt}
-      />
+      {session ? (
+        <PortalShellHeader
+          customerName={session.customerName}
+          channel={channel}
+          customerPhone={session.customerPhone}
+          customerEmail={session.customerEmail}
+          expiresAt={session.expiresAt}
+          canViewHistory={session.accessScope === "full"}
+        />
+      ) : (
+        <PublicRetailHeader />
+      )}
 
       {channel === "retail" && (
         <div className="portal-retail-banner">
@@ -165,7 +174,7 @@ export default async function CustomerCatalogPage() {
       )}
 
       <section className="customer-catalog-intro">
-        <span className="kicker">Acceso privado verificado</span>
+        <span className="kicker">{isPublicRetail ? "Catálogo Detal ATEM" : "Acceso privado verificado"}</span>
         <h1>{channel === "retail" ? "Joyas que viven contigo" : "Catálogo para tu negocio"}</h1>
         <p>
           {channel === "retail"
@@ -187,7 +196,7 @@ export default async function CustomerCatalogPage() {
           <p>Aún no hay referencias activas publicadas en este catálogo.</p>
         </section>
       ) : (
-        <PortalCatalogClient channel={channel} initialProducts={items} />
+        <PortalCatalogClient channel={channel} initialProducts={items} hasSession={Boolean(session)} />
       )}
     </main>
   );
