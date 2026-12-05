@@ -4,6 +4,8 @@ import { getPortalSession } from "@/lib/portal/session";
 import { createAdminSupabaseClient } from "@/lib/supabase/admin";
 import PortalCatalogClient, { type PortalCatalogProduct } from "./PortalCatalogClient";
 import PortalShellHeader from "./PortalShellHeader";
+import { resolveProductMinimum } from "@/lib/portal/pricing";
+import { isCatalogProductVisibleForChannel } from "@/lib/portal/catalog-visibility";
 
 export const dynamic = "force-dynamic";
 
@@ -76,7 +78,14 @@ export default async function CustomerCatalogPage() {
           wholesaleMinimum: null,
           tiers: [],
         };
-      }).filter((item) => item.available > 0);
+      }).filter((item) =>
+        isCatalogProductVisibleForChannel({
+          channel: "retail",
+          categoryName: item.categoryName,
+          imageUrl: item.imageUrl,
+          available: item.available,
+        })
+      );
     }
   } else {
     const { data, error } = await admin
@@ -120,10 +129,21 @@ export default async function CustomerCatalogPage() {
           categoryName: category?.name ?? "ATEM",
           price: Number(product.wholesale_price),
           available: Math.max(0, (balance?.on_hand ?? 0) - (balance?.reserved ?? 0)),
-          wholesaleMinimum: product.wholesale_minimum,
+          wholesaleMinimum: resolveProductMinimum({
+            channel: "wholesale",
+            wholesaleMinimum: product.wholesale_minimum,
+            tiers,
+          }),
           tiers,
         };
-      }).filter((item) => item.available > 0);
+      }).filter((item) =>
+        isCatalogProductVisibleForChannel({
+          channel: "wholesale",
+          categoryName: item.categoryName,
+          imageUrl: item.imageUrl,
+          available: item.available,
+        })
+      );
     }
   }
 

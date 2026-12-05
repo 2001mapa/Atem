@@ -1,6 +1,13 @@
+import Link from "next/link";
+import { ArrowRight, UserRound } from "lucide-react";
 import PublicAccessForm from "./components/PublicAccessForm";
+import { getPortalSession } from "@/lib/portal/session";
 
-export default function PublicHomePage() {
+export const dynamic = "force-dynamic";
+
+export default async function PublicHomePage() {
+  const portalSession = await getPortalSession();
+
   return (
     <main className="atem-home">
       <div className="atem-home__bg" aria-hidden="true">
@@ -31,6 +38,23 @@ export default function PublicHomePage() {
           </p>
 
           <PublicAccessForm />
+
+          {portalSession && (
+            <div className="atem-home__returning">
+              <div className="atem-home__divider" aria-hidden="true">
+                <span>o</span>
+              </div>
+              <p>¿Ya ingresaste anteriormente en este dispositivo?</p>
+              <Link href="/catalogo" className="atem-home__returning-link">
+                <UserRound aria-hidden="true" />
+                <span>
+                  <small>Sesión activa</small>
+                  Continuar como {portalSession.customerName}
+                </span>
+                <ArrowRight aria-hidden="true" />
+              </Link>
+            </div>
+          )}
 
           <p className="atem-home__help">
             ¿No tienes invitación? Solicítala directamente a ATEM.

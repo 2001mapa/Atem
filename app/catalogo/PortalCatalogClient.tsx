@@ -24,7 +24,9 @@ import {
 import {
   clampQuantity,
   isQuantityInRange,
+  resolveProductMinimum,
   resolveUnitPrice,
+  wholesaleCartUnitsRemaining,
   type PriceTierOption,
 } from "@/lib/portal/pricing";
 import {
@@ -103,7 +105,7 @@ const QUICK_BEAD_QUANTITIES = [50, 200, 300, 1000] as const;
 const ERROR_MESSAGES: Record<string, string> = {
   PORTAL_SESSION_REQUIRED: "Tu sesión expiró. Abre nuevamente tu enlace de invitación.",
   INVALID_QUANTITY: "Ingresa una cantidad válida.",
-  WHOLESALE_MINIMUM_NOT_MET: "La cantidad es menor al pedido mínimo mayorista.",
+  WHOLESALE_MINIMUM_NOT_MET: "El pedido mayorista requiere mínimo 4 unidades en total.",
   PRODUCT_NOT_FOUND: "Esta referencia ya no está disponible.",
   INSUFFICIENT_STOCK: "No hay suficientes unidades disponibles para esa cantidad.",
   RESERVATION_EXPIRED: "Tu reserva de carrito venció. Vuelve a agregar las referencias.",
@@ -175,7 +177,11 @@ export default function PortalCatalogClient({
   const [draftQty, setDraftQty] = useState<Record<string, number>>(() => {
     const initial: Record<string, number> = {};
     for (const p of initialProducts) {
-      initial[p.id] = channel === "wholesale" ? Math.max(1, p.wholesaleMinimum ?? 1) : 1;
+      initial[p.id] = resolveProductMinimum({
+        channel,
+        wholesaleMinimum: p.wholesaleMinimum,
+        tiers: p.tiers,
+      });
     }
     return initial;
   });
@@ -292,6 +298,7 @@ export default function PortalCatalogClient({
     () => (cart?.items ?? []).reduce((sum, item) => sum + item.quantity, 0),
     [cart]
   );
+  const wholesaleUnitsLeft = channel === "wholesale" ? wholesaleCartUnitsRemaining(totalUnits) : 0;
 
   const upsertItem = async (productId: string, quantity: number) => {
     setBusyProductId(productId);
@@ -351,7 +358,11 @@ export default function PortalCatalogClient({
       }
       const target = products.find((p) => p.id === productId);
       if (target) {
-        const minQty = channel === "wholesale" ? Math.max(1, target.wholesaleMinimum ?? 1) : 1;
+        const minQty = resolveProductMinimum({
+          channel,
+          wholesaleMinimum: target.wholesaleMinimum,
+          tiers: target.tiers,
+        });
         setDraftQty((prev) => ({ ...prev, [productId]: minQty }));
       }
       router.refresh();
@@ -364,6 +375,13 @@ export default function PortalCatalogClient({
 
   const submitOrder = async () => {
     if (!cart || cart.items.length === 0 || submitting || redirectingToWhatsApp) return;
+    if (channel === "wholesale" && wholesaleUnitsLeft > 0) {
+      setError(
+        `Agrega ${wholesaleUnitsLeft} ${wholesaleUnitsLeft === 1 ? "unidad" : "unidades"} más para completar el mínimo mayorista de 4.`
+      );
+      setCartOpen(true);
+      return;
+    }
     setSubmitting(true);
     setError("");
     try {
@@ -506,7 +524,11 @@ export default function PortalCatalogClient({
 
       <section className="customer-product-grid">
         {visibleProducts.map((product) => {
-          const minQty = channel === "wholesale" ? Math.max(1, product.wholesaleMinimum ?? 1) : 1;
+          const minQty = resolveProductMinimum({
+            channel,
+            wholesaleMinimum: product.wholesaleMinimum,
+            tiers: product.tiers,
+          });
           const inCart = cartItemByProduct.get(product.id);
           const selectedQty = draftQty[product.id] ?? inCart?.quantity ?? minQty;
           const maxForOrder = product.available + (inCart?.quantity ?? 0);
@@ -698,8 +720,11 @@ export default function PortalCatalogClient({
 
       {/* Modal / Bottom Sheet de detalle de producto */}
       {detailProduct && (() => {
-        const minQty =
-          channel === "wholesale" ? Math.max(1, detailProduct.wholesaleMinimum ?? 1) : 1;
+        const minQty = resolveProductMinimum({
+          channel,
+          wholesaleMinimum: detailProduct.wholesaleMinimum,
+          tiers: detailProduct.tiers,
+        });
         const inCart = cartItemByProduct.get(detailProduct.id);
         const selectedQty = draftQty[detailProduct.id] ?? inCart?.quantity ?? minQty;
         const maxForOrder = detailProduct.available + (inCart?.quantity ?? 0);
@@ -1040,7 +1065,12 @@ export default function PortalCatalogClient({
                 </div>
               ) : (
                 cart.items.map((item) => {
-                  const minQty = channel === "wholesale" ? Math.max(1, item.wholesaleMinimum ?? 1) : 1;
+                  const product = products.find((candidate) => candidate.id === item.productId);
+                  const minQty = resolveProductMinimum({
+                    channel,
+                    wholesaleMinimum: item.wholesaleMinimum,
+                    tiers: product?.tiers,
+                  });
                   const maxForItem = item.availableStock + item.quantity;
                   const itemBusy = busyProductId === item.productId;
                   return (
@@ -1106,6 +1136,19 @@ export default function PortalCatalogClient({
                     </span>
                   </div>
                 )}
+                {channel === "wholesale" && (
+                  <div
+                    className={`portal-cart-minimum ${wholesaleUnitsLeft === 0 ? "complete" : ""}`}
+                    role={wholesaleUnitsLeft > 0 ? "status" : undefined}
+                  >
+                    <ShoppingBag />
+                    <span>
+                      {wholesaleUnitsLeft > 0
+                        ? `Mínimo mayorista: 4 unidades. Agrega ${wholesaleUnitsLeft} más.`
+                        : "Mínimo mayorista completo: 4 unidades o más."}
+                    </span>
+                  </div>
+                )}
                 {reservationExpired ? (
                   <div className="portal-cart-timer expired" role="alert">
                     <Clock3 />
@@ -1147,7 +1190,12 @@ export default function PortalCatalogClient({
                 <button
                   type="button"
                   className="portal-submit-btn"
-                  disabled={submitting || Boolean(busyProductId) || reservationExpired}
+                  disabled={
+                    submitting ||
+                    Boolean(busyProductId) ||
+                    reservationExpired ||
+                    (channel === "wholesale" && wholesaleUnitsLeft > 0)
+                  }
                   onClick={() => void submitOrder()}
                 >
                   {submitting ? (

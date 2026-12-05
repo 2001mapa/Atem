@@ -2,7 +2,8 @@ import { NextResponse } from "next/server";
 import { isAllowedJsonRequest } from "@/lib/http/request-security";
 import { isPlainObject, parseUuid } from "@/lib/http/validation";
 import { getPortalSession } from "@/lib/portal/session";
-import { mapPortalRpcError } from "@/lib/portal/cart";
+import { loadPortalCart, mapPortalRpcError } from "@/lib/portal/cart";
+import { WHOLESALE_CART_MINIMUM_UNITS } from "@/lib/portal/pricing";
 import { createAdminSupabaseClient } from "@/lib/supabase/admin";
 
 type SubmittedOrderRow = {
@@ -59,6 +60,18 @@ export async function POST(request: Request) {
     admin = createAdminSupabaseClient();
   } catch {
     return NextResponse.json({ error: "PORTAL_NOT_CONFIGURED" }, { status: 503 });
+  }
+
+  if (session.channel === "wholesale") {
+    try {
+      const cart = await loadPortalCart(session);
+      const totalUnits = cart.items.reduce((sum, item) => sum + item.quantity, 0);
+      if (totalUnits < WHOLESALE_CART_MINIMUM_UNITS) {
+        return NextResponse.json({ error: "WHOLESALE_CART_MINIMUM_NOT_MET" }, { status: 400 });
+      }
+    } catch {
+      return NextResponse.json({ error: "PORTAL_CART_ERROR" }, { status: 500 });
+    }
   }
 
   const { data, error: rpcError } = await admin.rpc("submit_portal_order", {

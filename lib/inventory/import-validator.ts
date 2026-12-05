@@ -253,7 +253,7 @@ export function validateSingleProductInput(input: {
       cost: Math.round(cost! * 100) / 100,
       retailPrice: Math.round(retailPrice! * 100) / 100,
       wholesalePrice: Math.round(wholesalePrice! * 100) / 100,
-      wholesaleMinimum: wholesaleMinimum!,
+      wholesaleMinimum: normalizedTiers.length > 0 ? wholesaleMinimum! : 1,
       initialStock: initialStock!,
       imageUrl,
       active,
@@ -655,6 +655,7 @@ export function validateWorkbookImport(
   // Ordena escalas de menor a mayor y valida que una escala mayor no suba de precio.
   for (const item of normalizedBySku.values()) {
     item.tiers.sort((a, b) => a.minimumQuantity - b.minimumQuantity);
+    if (item.tiers.length === 0) item.wholesaleMinimum = 1;
     for (let i = 1; i < item.tiers.length; i++) {
       if (item.tiers[i].unitPrice > item.tiers[i - 1].unitPrice) {
         errors.push({

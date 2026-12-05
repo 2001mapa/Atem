@@ -3,6 +3,26 @@ export type PriceTierOption = {
   unitPrice: number;
 };
 
+export const WHOLESALE_CART_MINIMUM_UNITS = 4;
+
+/**
+ * Los productos corrientes se pueden combinar desde una unidad para completar
+ * el mínimo global del carrito mayorista. Las referencias con escalas de
+ * volumen conservan su mínimo propio (por ejemplo, balines desde 12 unidades).
+ */
+export function resolveProductMinimum(params: {
+  channel: "retail" | "wholesale";
+  wholesaleMinimum?: number | null;
+  tiers?: readonly PriceTierOption[];
+}): number {
+  if (params.channel === "retail" || !params.tiers?.length) return 1;
+  return Math.max(1, Math.trunc(params.wholesaleMinimum ?? params.tiers[0].minQty));
+}
+
+export function wholesaleCartUnitsRemaining(totalUnits: number): number {
+  return Math.max(0, WHOLESALE_CART_MINIMUM_UNITS - Math.max(0, Math.trunc(totalUnits)));
+}
+
 /**
  * Selecciona el precio unitario vigente para una cantidad dada.
  * - Para retail siempre devuelve el precio base (retail_price).

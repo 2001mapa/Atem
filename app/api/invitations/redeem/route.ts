@@ -2,13 +2,13 @@ import { NextResponse } from "next/server";
 import { isJsonContentType } from "@/lib/http/request-security";
 import {
   isPlainObject,
-  parseOptionalEmail,
   parseOptionalString,
   parseRequiredString,
 } from "@/lib/http/validation";
 import { computePortalCookieMaxAge } from "@/lib/invitations/expiration";
 import { createInvitationToken, hashInvitationToken, isValidTokenFormat } from "@/lib/invitations/tokens";
 import { PORTAL_COOKIE } from "@/lib/portal/session";
+import { isValidPortalPin } from "@/lib/portal/pin";
 import { createAdminSupabaseClient } from "@/lib/supabase/admin";
 
 const knownErrors: Record<string, number> = {
@@ -24,6 +24,7 @@ const knownErrors: Record<string, number> = {
   CUSTOMER_INACTIVE: 403,
   CUSTOMER_NAME_REQUIRED: 400,
   CUSTOMER_CONTACT_REQUIRED: 400,
+  INVALID_PIN: 400,
 };
 
 export async function POST(request: Request) {
@@ -56,17 +57,14 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "INVALID_PHONE" }, { status: 400 });
   }
 
-  const emailResult = parseOptionalEmail(rawBody.email, 160);
-  if (!emailResult.ok) {
-    return NextResponse.json({ error: "INVALID_EMAIL" }, { status: 400 });
-  }
-
   const token = tokenResult.value;
   const fullName = nameResult.value;
   const phone = phoneResult.value;
-  const email = emailResult.value;
+  if (!isValidPortalPin(rawBody.pin)) {
+    return NextResponse.json({ error: "INVALID_PIN" }, { status: 400 });
+  }
 
-  if (!phone && !email) {
+  if (!phone) {
     return NextResponse.json({ error: "CUSTOMER_CONTACT_REQUIRED" }, { status: 400 });
   }
 
@@ -82,12 +80,12 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "PORTAL_NOT_CONFIGURED" }, { status: 503 });
   }
 
-  const { data, error } = await admin.rpc("redeem_customer_invitation", {
+  const { data, error } = await admin.rpc("redeem_customer_invitation_with_pin", {
     p_token_hash: tokenHash,
     p_session_token_hash: sessionTokenHash,
     p_full_name: fullName,
     p_phone: phone,
-    p_email: email,
+    p_pin: rawBody.pin,
   });
 
   if (error) {

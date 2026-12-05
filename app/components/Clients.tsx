@@ -1040,11 +1040,6 @@ function LiveCustomerDetail({
               <span>Crear nuevo enlace</span>
             </button>
           )}
-          {canEdit && (
-            <button type="button" onClick={onEdit}>
-              Editar
-            </button>
-          )}
         </div>
       </section>
       {customer.notes && (
@@ -1685,14 +1680,14 @@ function ReissueInvitationModal({
                 </p>
               </div>
             </div>
-            <footer>
-              <button type="button" className="clients-primary" onClick={handleClose}>
+            <footer className="reissue-modal-footer reissue-modal-footer--success">
+              <button type="button" className="reissue-done-btn" onClick={handleClose}>
                 Listo
               </button>
             </footer>
           </>
         ) : (
-          <form onSubmit={submit} style={{ display: "contents" }}>
+          <form onSubmit={submit} className="reissue-form">
             <div className="invite-form">
               <div className="reissue-prefill-box">
                 <div>
@@ -1785,13 +1780,13 @@ function ReissueInvitationModal({
               </div>
             </div>
 
-            <footer>
-              <button type="button" onClick={handleClose}>
+            <footer className="reissue-modal-footer">
+              <button type="button" className="reissue-cancel-btn" onClick={handleClose}>
                 Cancelar
               </button>
               <button
                 type="submit"
-                className="clients-primary"
+                className="reissue-submit-btn"
                 disabled={pending || (isChannelChange && !confirmChannelChange)}
               >
                 {pending

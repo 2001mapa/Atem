@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowRight, CheckCircle2, Mail, Phone, ShieldCheck, User } from "lucide-react";
+import { ArrowRight, CheckCircle2, KeyRound, Phone, ShieldCheck, User } from "lucide-react";
 import { FormEvent, useId, useState } from "react";
 
 const messages: Record<string, string> = {
@@ -17,20 +17,23 @@ const messages: Record<string, string> = {
   CUSTOMER_CONTACT_REQUIRED: "Escribe tu WhatsApp o correo electrónico.",
   INVALID_PHONE: "Revisa el número de WhatsApp ingresado.",
   INVALID_EMAIL: "Ingresa un correo electrónico válido.",
+  INVALID_PIN: "El PIN debe tener exactamente 6 números.",
   PORTAL_NOT_CONFIGURED: "El acceso privado aún no está conectado al servidor.",
 };
 
 export default function InvitationForm({ token }: { token: string }) {
   const [fullName, setFullName] = useState("");
   const [phone, setPhone] = useState("");
-  const [email, setEmail] = useState("");
+  const [pin, setPin] = useState("");
+  const [pinConfirm, setPinConfirm] = useState("");
   const [pending, setPending] = useState(false);
   const [succeeded, setSucceeded] = useState(false);
   const [error, setError] = useState("");
 
   const nameId = useId();
   const phoneId = useId();
-  const emailId = useId();
+  const pinId = useId();
+  const pinConfirmId = useId();
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
@@ -40,7 +43,7 @@ export default function InvitationForm({ token }: { token: string }) {
       const response = await fetch("/api/invitations/redeem", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ token, fullName, phone, email }),
+        body: JSON.stringify({ token, fullName, phone, pin }),
       });
       const result = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(result.error || "INVITATION_REDEEM_FAILED");
@@ -53,7 +56,7 @@ export default function InvitationForm({ token }: { token: string }) {
     }
   };
 
-  const canSubmit = !pending && !succeeded && fullName.trim().length >= 2 && (Boolean(phone.trim()) || Boolean(email.trim()));
+  const canSubmit = !pending && !succeeded && fullName.trim().length >= 2 && Boolean(phone.trim()) && /^\d{6}$/.test(pin) && pin === pinConfirm;
 
   return (
     <form className="access-panel" onSubmit={submit} aria-busy={pending || succeeded}>
@@ -102,25 +105,44 @@ export default function InvitationForm({ token }: { token: string }) {
           </div>
         </div>
 
-        <div className="access-divider" role="separator" aria-label="o ingresa con correo electrónico">
-          <span>o</span>
+        <div className="access-field">
+          <label htmlFor={pinId}>Crea un PIN de 6 números</label>
+          <div className="access-input-wrap">
+            <KeyRound aria-hidden="true" />
+            <input
+              id={pinId}
+              type="password"
+              inputMode="numeric"
+              autoComplete="new-password"
+              maxLength={6}
+              disabled={pending || succeeded}
+              value={pin}
+              onChange={(event) => {
+                setPin(event.target.value.replace(/\D/g, "").slice(0, 6));
+                if (error) setError("");
+              }}
+              placeholder="••••••"
+            />
+          </div>
         </div>
 
         <div className="access-field">
-          <label htmlFor={emailId}>Correo electrónico</label>
+          <label htmlFor={pinConfirmId}>Confirma tu PIN</label>
           <div className="access-input-wrap">
-            <Mail aria-hidden="true" />
+            <KeyRound aria-hidden="true" />
             <input
-              id={emailId}
-              type="email"
-              autoComplete="email"
+              id={pinConfirmId}
+              type="password"
+              inputMode="numeric"
+              autoComplete="new-password"
+              maxLength={6}
               disabled={pending || succeeded}
-              value={email}
+              value={pinConfirm}
               onChange={(event) => {
-                setEmail(event.target.value);
+                setPinConfirm(event.target.value.replace(/\D/g, "").slice(0, 6));
                 if (error) setError("");
               }}
-              placeholder="correo@ejemplo.com"
+              placeholder="Repite los 6 números"
             />
           </div>
         </div>
