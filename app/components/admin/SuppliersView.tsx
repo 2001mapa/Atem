@@ -10,6 +10,8 @@ import {
   Clock3,
   CreditCard,
   Edit3,
+  FileSpreadsheet,
+  Package,
   Phone,
   Plus,
   RefreshCw,
@@ -30,6 +32,7 @@ import {
   type SupplierSummaryItem,
   type SuppliersKpiSummary,
 } from "@/lib/suppliers/domain";
+import ReceiveInvoiceModal from "./ReceiveInvoiceModal";
 
 interface FinancialAccountOption {
   id: string;
@@ -118,6 +121,8 @@ const ERROR_MESSAGES: Record<string, string> = {
   PAYMENT_ALREADY_REVERSED: "Este pago ya fue revertido anteriormente.",
   OBLIGATION_HAS_ACTIVE_PAYMENTS:
     "No se puede cancelar una obligación con pagos activos. Revierte primero los pagos.",
+  PURCHASE_HAS_RECEIVED_INVENTORY:
+    "Esta factura ya ingresó existencias y lotes al inventario. No puede cancelarse silenciosamente.",
   OBLIGATION_NOT_CANCELLABLE: "Esta obligación no puede cancelarse en su estado actual.",
   FORBIDDEN: "Tu rol no tiene permisos para realizar esta acción.",
 };
@@ -225,6 +230,8 @@ export default function SuppliersView({ role }: { role: SupplierRole }) {
   const [cancelReason, setCancelReason] = useState("");
   const [cancelSaving, setCancelSaving] = useState(false);
   const [cancelError, setCancelError] = useState<string | null>(null);
+  const [receiveModalOpen, setReceiveModalOpen] = useState(false);
+  const [expandedItemsOblId, setExpandedItemsOblId] = useState<string | null>(null);
 
   const loadData = useCallback(async (preferredId?: string | null) => {
     setLoading(true);
@@ -649,13 +656,23 @@ export default function SuppliersView({ role }: { role: SupplierRole }) {
             <RefreshCw className={loading ? "spin" : ""} /> Actualizar
           </button>
           {canWrite ? (
-            <button
-              type="button"
-              className="admin-provisional-btn primary"
-              onClick={openCreateSupplier}
-            >
-              <Plus /> Nuevo proveedor
-            </button>
+            <>
+              <button
+                type="button"
+                className="admin-provisional-btn secondary"
+                onClick={() => setReceiveModalOpen(true)}
+                disabled={!suppliers.some((s) => s.active)}
+              >
+                <FileSpreadsheet /> Registrar factura
+              </button>
+              <button
+                type="button"
+                className="admin-provisional-btn primary"
+                onClick={openCreateSupplier}
+              >
+                <Plus /> Nuevo proveedor
+              </button>
+            </>
           ) : (
             <span className="sup-readonly-pill">Solo lectura</span>
           )}
@@ -924,6 +941,19 @@ export default function SuppliersView({ role }: { role: SupplierRole }) {
                       </button>
                       <button
                         type="button"
+                        className="admin-provisional-btn secondary"
+                        onClick={() => setReceiveModalOpen(true)}
+                        disabled={!selectedSupplier.active}
+                        title={
+                          selectedSupplier.active
+                            ? "Recibir factura de compra con productos y lotes"
+                            : "Activa el proveedor para registrar facturas"
+                        }
+                      >
+                        <FileSpreadsheet /> Recibir mercancía
+                      </button>
+                      <button
+                        type="button"
                         className="admin-provisional-btn primary"
                         onClick={openNewObligation}
                         disabled={!selectedSupplier.active}
@@ -1006,9 +1036,19 @@ export default function SuppliersView({ role }: { role: SupplierRole }) {
                                 >
                                   {obl.statusLabel}
                                 </span>
+                                {obl.invoiceNumber && (
+                                  <span className="sup-invoice-pill">
+                                    Factura {obl.invoiceNumber}
+                                  </span>
+                                )}
                                 <span className="sup-obl-dates">
-                                  Compra: {formatDate(obl.purchasedAt)}
+                                  {obl.invoiceDate
+                                    ? `Fecha: ${formatDate(obl.invoiceDate)}`
+                                    : `Compra: ${formatDate(obl.purchasedAt)}`}
                                   {obl.dueAt ? ` · Vence: ${formatDate(obl.dueAt)}` : ""}
+                                  {obl.hasReceivedInventory
+                                    ? ` · ${obl.itemsCount} ref. / ${obl.totalUnitsReceived} und.`
+                                    : ""}
                                 </span>
                               </div>
                               <div className="sup-obl-amounts">
@@ -1028,6 +1068,53 @@ export default function SuppliersView({ role }: { role: SupplierRole }) {
                             </div>
 
                             {obl.note && <p className="sup-obl-note">{obl.note}</p>}
+                            {obl.hasReceivedInventory && obl.items.length > 0 && (
+                              <div className="sup-obl-items-box">
+                                <button
+                                  type="button"
+                                  className="sup-action-btn secondary"
+                                  onClick={() =>
+                                    setExpandedItemsOblId(
+                                      expandedItemsOblId === obl.id ? null : obl.id
+                                    )
+                                  }
+                                >
+                                  <Package />{" "}
+                                  {expandedItemsOblId === obl.id
+                                    ? "Ocultar productos recibidos"
+                                    : `Ver productos recibidos (${obl.items.length})`}
+                                </button>
+                                {expandedItemsOblId === obl.id && (
+                                  <div className="sup-table-wrap">
+                                    <table className="sup-preview-table">
+                                      <thead>
+                                        <tr>
+                                          <th>SKU / Producto</th>
+                                          <th>Cantidad</th>
+                                          <th>Costo unit.</th>
+                                          <th>Total línea</th>
+                                        </tr>
+                                      </thead>
+                                      <tbody>
+                                        {obl.items.map((item) => (
+                                          <tr key={item.id}>
+                                            <td>
+                                              <strong>{item.sku}</strong>
+                                              <small>{item.name}</small>
+                                            </td>
+                                            <td>{item.quantity} und.</td>
+                                            <td>{money(item.unitCost)}</td>
+                                            <td>
+                                              <b>{money(item.lineTotal)}</b>
+                                            </td>
+                                          </tr>
+                                        ))}
+                                      </tbody>
+                                    </table>
+                                  </div>
+                                )}
+                              </div>
+                            )}
                             {obl.status === "cancelled" && (
                               <p className="sup-obl-cancel-info">
                                 Cancelada el {formatDateTime(obl.cancelledAt)}
@@ -1613,6 +1700,16 @@ export default function SuppliersView({ role }: { role: SupplierRole }) {
           </div>
         </div>
       )}
+      <ReceiveInvoiceModal
+        open={receiveModalOpen}
+        suppliers={suppliers}
+        defaultSupplierId={selectedId}
+        onClose={() => setReceiveModalOpen(false)}
+        onSuccess={async (targetSupplierId, message) => {
+          setBanner({ tone: "ok", text: message });
+          await loadData(targetSupplierId);
+        }}
+      />
     </div>
   );
 }

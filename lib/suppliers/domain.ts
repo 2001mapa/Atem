@@ -38,10 +38,35 @@ export interface RawPurchaseRow {
   purchased_at: string;
   due_at: string | null;
   note: string | null;
+  invoice_number?: string | null;
+  invoice_date?: string | null;
+  received_at?: string | null;
   created_at: string;
   updated_at?: string | null;
   cancelled_at?: string | null;
   cancel_reason?: string | null;
+}
+
+export interface RawPurchaseItemRow {
+  id: string;
+  purchase_id: string;
+  product_id: string;
+  sku_snapshot: string;
+  name_snapshot: string;
+  quantity: number | string;
+  unit_cost: number | string;
+  line_total: number | string;
+}
+
+export interface PurchaseLineItemSummary {
+  id: string;
+  purchaseId: string;
+  productId: string;
+  sku: string;
+  name: string;
+  quantity: number;
+  unitCost: number;
+  lineTotal: number;
 }
 
 export interface RawSupplierPaymentRow {
@@ -93,6 +118,13 @@ export interface SupplierObligationItem {
   isDueSoon: boolean;
   canPay: boolean;
   canCancel: boolean;
+  invoiceNumber: string | null;
+  invoiceDate: string | null;
+  receivedAt: string | null;
+  hasReceivedInventory: boolean;
+  itemsCount: number;
+  totalUnitsReceived: number;
+  items: PurchaseLineItemSummary[];
   payments: SupplierPaymentItem[];
 }
 
@@ -242,6 +274,7 @@ export function resolveSupplierStatus(
 export function buildSuppliersOverview(input: {
   suppliers: RawSupplierRow[];
   purchases: RawPurchaseRow[];
+  purchaseItems?: RawPurchaseItemRow[];
   payments: RawSupplierPaymentRow[];
   accountNames: Record<string, string>;
   nowMs?: number;
@@ -291,11 +324,34 @@ export function buildSuppliersOverview(input: {
     }
   }
 
+  const itemsByPurchase = new Map<string, PurchaseLineItemSummary[]>();
+  for (const row of input.purchaseItems ?? []) {
+    const item: PurchaseLineItemSummary = {
+      id: row.id,
+      purchaseId: row.purchase_id,
+      productId: row.product_id,
+      sku: row.sku_snapshot,
+      name: row.name_snapshot,
+      quantity: Math.max(0, Math.floor(Number(row.quantity || 0))),
+      unitCost: roundCurrency(Number(row.unit_cost || 0)),
+      lineTotal: roundCurrency(Number(row.line_total || 0)),
+    };
+    const existing = itemsByPurchase.get(row.purchase_id);
+    if (existing) {
+      existing.push(item);
+    } else {
+      itemsByPurchase.set(row.purchase_id, [item]);
+    }
+  }
+
   const purchasesBySupplier = new Map<string, SupplierObligationItem[]>();
   for (const row of input.purchases) {
     const payments = (paymentsByPurchase.get(row.id) ?? []).sort(
       (a, b) => Date.parse(b.paidAt) - Date.parse(a.paidAt)
     );
+    const items = itemsByPurchase.get(row.id) ?? [];
+    const totalUnitsReceived = items.reduce((acc, it) => acc + it.quantity, 0);
+    const hasReceivedInventory = Boolean(row.received_at) || items.length > 0;
     const validPaidFromRows = roundCurrency(
       payments.filter((p) => !p.reversed).reduce((acc, p) => acc + p.amount, 0)
     );
@@ -327,7 +383,18 @@ export function buildSuppliersOverview(input: {
       isOverdue: computed.isOverdue,
       isDueSoon: computed.isDueSoon,
       canPay: row.status === "received" && computed.remainingBalance > 0,
-      canCancel: row.status === "received" && validPaymentsCount === 0 && paidTotal === 0,
+      canCancel:
+        row.status === "received" &&
+        validPaymentsCount === 0 &&
+        paidTotal === 0 &&
+        !hasReceivedInventory,
+      invoiceNumber: row.invoice_number ?? null,
+      invoiceDate: row.invoice_date ?? null,
+      receivedAt: row.received_at ?? null,
+      hasReceivedInventory,
+      itemsCount: items.length,
+      totalUnitsReceived,
+      items,
       payments,
     };
 

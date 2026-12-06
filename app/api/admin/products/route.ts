@@ -3,6 +3,11 @@ import { requireAdmin } from "@/lib/auth/admin";
 import { isJsonContentType } from "@/lib/http/request-security";
 import { isPlainObject } from "@/lib/http/validation";
 import { validateSingleProductInput } from "@/lib/inventory/import-validator";
+import { computeInventorySummary } from "@/lib/inventory/valuation";
+import {
+  computeProductLotOriginSummary,
+  type RawLotOriginEntry,
+} from "@/lib/suppliers/invoice-reception";
 import { createAdminSupabaseClient } from "@/lib/supabase/admin";
 
 function authStatus(error: string | null) {
@@ -50,11 +55,11 @@ export async function GET() {
       () => undefined
     );
 
-  const [productsRes, categoriesRes] = await Promise.all([
+  const [productsRes, categoriesRes, lotsRes] = await Promise.all([
     admin
       .from("products")
       .select(
-        "id, sku, name, description, image_url, cost, retail_price, wholesale_price, wholesale_minimum, active, created_at, updated_at, categories(id, name), inventory_balances(on_hand, reserved), product_price_tiers(channel, minimum_quantity, unit_price)"
+        "id, sku, name, description, image_url, cost, retail_price, wholesale_price, wholesale_minimum, track_inventory, active, created_at, updated_at, categories(id, name), inventory_balances(on_hand, reserved), product_price_tiers(channel, minimum_quantity, unit_price)"
       )
       .eq("organization_id", identity.organizationId)
       .order("created_at", { ascending: false }),
@@ -65,17 +70,53 @@ export async function GET() {
       .eq("active", true)
       .order("sort_order", { ascending: true })
       .order("name", { ascending: true }),
+    admin
+      .from("inventory_lots")
+      .select(
+        "id, product_id, lot_code, initial_quantity, remaining_quantity, unit_cost, received_at, purchases(id, invoice_number, invoice_date, purchased_at, suppliers(id, name))"
+      )
+      .eq("organization_id", identity.organizationId)
+      .order("received_at", { ascending: false }),
   ]);
 
   if (productsRes.error || categoriesRes.error) {
     return NextResponse.json({ error: "PRODUCTS_QUERY_FAILED" }, { status: 500 });
   }
 
-  let activeCount = 0;
-  let availableUnits = 0;
-  let reservedUnits = 0;
-  let costCapital = 0;
-  let lowStockCount = 0;
+  const lotsByProduct = new Map<string, RawLotOriginEntry[]>();
+
+  if (!lotsRes.error && Array.isArray(lotsRes.data)) {
+    for (const lot of lotsRes.data) {
+      const purchase = Array.isArray(lot.purchases) ? lot.purchases[0] : lot.purchases;
+      const supplier = purchase
+        ? Array.isArray(purchase.suppliers)
+          ? purchase.suppliers[0]
+          : purchase.suppliers
+        : null;
+      const list = lotsByProduct.get(lot.product_id) ?? [];
+      list.push({
+        id: lot.id,
+        lotCode: lot.lot_code,
+        supplierName: supplier?.name ?? null,
+        invoiceNumber: purchase?.invoice_number ?? null,
+        receivedAt: lot.received_at,
+        initialQuantity: Number(lot.initial_quantity || 0),
+        remainingQuantity: Number(lot.remaining_quantity || 0),
+        unitCost: Number(lot.unit_cost || 0),
+      });
+      lotsByProduct.set(lot.product_id, list);
+    }
+  }
+
+  const valuationInputs: Array<{
+    active: boolean;
+    trackInventory: boolean;
+    onHand: number;
+    reserved: number;
+    cost: number;
+    retailPrice: number;
+    wholesalePrice: number;
+  }> = [];
 
   const products = (productsRes.data ?? []).map((row) => {
     const category = Array.isArray(row.categories) ? row.categories[0] : row.categories;
@@ -86,12 +127,19 @@ export async function GET() {
     const reserved = balance?.reserved ?? 0;
     const available = Math.max(0, onHand - reserved);
     const cost = Number(row.cost || 0);
+    const retailPrice = Number(row.retail_price || 0);
+    const wholesalePrice = Number(row.wholesale_price || 0);
+    const trackInventory = row.track_inventory !== false;
 
-    if (row.active) activeCount += 1;
-    availableUnits += available;
-    reservedUnits += reserved;
-    costCapital += available * cost;
-    if (row.active && available <= 2) lowStockCount += 1;
+    valuationInputs.push({
+      active: Boolean(row.active),
+      trackInventory,
+      onHand,
+      reserved,
+      cost,
+      retailPrice,
+      wholesalePrice,
+    });
 
     const rawTiers = Array.isArray(row.product_price_tiers) ? row.product_price_tiers : [];
     const tiers = rawTiers
@@ -102,6 +150,8 @@ export async function GET() {
         unitPrice: Number(t.unit_price || 0),
       }));
 
+    const lotSummary = computeProductLotOriginSummary(onHand, lotsByProduct.get(row.id) ?? []);
+
     return {
       id: row.id,
       sku: row.sku,
@@ -110,31 +160,29 @@ export async function GET() {
       category: category?.name ?? "General",
       imageUrl: row.image_url ?? null,
       cost,
-      retailPrice: Number(row.retail_price || 0),
-      wholesalePrice: Number(row.wholesale_price || 0),
+      retailPrice,
+      wholesalePrice,
       wholesaleMinimum: row.wholesale_minimum,
       onHand,
       reserved,
       available,
       active: row.active,
       tiers,
+      lots: lotSummary.lots,
+      untrackedLegacyUnits: lotSummary.untrackedLegacyUnits,
+      hasLotOverflowAnomaly: lotSummary.hasLotOverflowAnomaly,
       createdAt: row.created_at,
       updatedAt: row.updated_at,
     };
   });
 
+  const summary = computeInventorySummary(valuationInputs);
+
   return NextResponse.json(
     {
       products,
       categories: (categoriesRes.data ?? []).map((c) => c.name),
-      summary: {
-        totalCount: products.length,
-        activeCount,
-        availableUnits,
-        reservedUnits,
-        costCapital: Math.round(costCapital),
-        lowStockCount,
-      },
+      summary,
     },
     { headers: { "cache-control": "no-store" } }
   );

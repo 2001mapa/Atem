@@ -1,6 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {
   buildSuppliersOverview,
+  type RawPurchaseItemRow,
   type RawPurchaseRow,
   type RawSupplierPaymentRow,
   type RawSupplierRow,
@@ -109,7 +110,7 @@ export async function loadSuppliersWorkspace(
   let purchasesQuery = admin
     .from("purchases")
     .select(
-      "id, supplier_id, status, total, paid_total, purchased_at, due_at, note, created_at, updated_at, cancelled_at, cancel_reason"
+      "id, supplier_id, status, total, paid_total, purchased_at, due_at, note, invoice_number, invoice_date, received_at, created_at, updated_at, cancelled_at, cancel_reason"
     )
     .eq("organization_id", organizationId)
     .order("purchased_at", { ascending: false });
@@ -169,9 +170,26 @@ export async function loadSuppliersWorkspace(
 
   const paymentRows = (paymentsData ?? []) as RawSupplierPaymentRow[];
 
+  // 5. Purchase items (trazabilidad de facturas; fallback seguro si migración 023 aún no se ejecuta)
+  let purchaseItemRows: RawPurchaseItemRow[] = [];
+  if (purchaseRows.length > 0) {
+    const purchaseIds = purchaseRows.map((p) => p.id);
+    const { data: itemsData, error: itemsError } = await admin
+      .from("purchase_items")
+      .select("id, purchase_id, product_id, sku_snapshot, name_snapshot, quantity, unit_cost, line_total")
+      .eq("organization_id", organizationId)
+      .in("purchase_id", purchaseIds)
+      .order("created_at", { ascending: true });
+
+    if (!itemsError && Array.isArray(itemsData)) {
+      purchaseItemRows = itemsData as RawPurchaseItemRow[];
+    }
+  }
+
   const overview = buildSuppliersOverview({
     suppliers: supplierRows,
     purchases: purchaseRows,
+    purchaseItems: purchaseItemRows,
     payments: paymentRows,
     accountNames,
   });

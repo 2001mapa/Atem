@@ -19,17 +19,25 @@ import { DragEvent, FormEvent, useCallback, useEffect, useMemo, useRef, useState
 import type { AdminRole } from "@/lib/auth/admin";
 import { compressImageForUpload } from "@/lib/inventory/client-image-compress";
 import { MAX_PRODUCT_IMAGE_BYTES } from "@/lib/inventory/images";
-import {
-  canManageInventory,
-  isValidProductImageUrl,
-  MAX_DESCRIPTION_LENGTH,
-  type ImportIssue,
-} from "@/lib/inventory/import-validator";
+import { canManageInventory, isValidProductImageUrl, MAX_DESCRIPTION_LENGTH, type ImportIssue } from "@/lib/inventory/import-validator";
+import type { InventorySummary } from "@/lib/inventory/valuation";
 import { getAdminProductStatusInfo } from "@/lib/inventory/visibility";
 
 type WholesaleTier = {
   minimumQuantity: number;
   unitPrice: number;
+};
+
+type ProductLotTrace = {
+  id: string;
+  lotCode: string;
+  supplierName: string | null;
+  invoiceNumber: string | null;
+  receivedAt: string;
+  initialQuantity: number;
+  remainingQuantity: number;
+  consumedQuantity: number;
+  unitCost: number;
 };
 
 type AdminProduct = {
@@ -48,15 +56,8 @@ type AdminProduct = {
   available: number;
   active: boolean;
   tiers: WholesaleTier[];
-};
-
-type InventorySummary = {
-  totalCount: number;
-  activeCount: number;
-  availableUnits: number;
-  reservedUnits: number;
-  costCapital: number;
-  lowStockCount: number;
+  lots?: ProductLotTrace[];
+  untrackedLegacyUnits?: number;
 };
 
 type BulkPreview = {
@@ -135,6 +136,10 @@ const EMPTY_SUMMARY: InventorySummary = {
   availableUnits: 0,
   reservedUnits: 0,
   costCapital: 0,
+  retailPotentialValue: 0,
+  wholesalePotentialValue: 0,
+  retailPotentialGrossProfit: 0,
+  wholesalePotentialGrossProfit: 0,
   lowStockCount: 0,
 };
 
@@ -652,30 +657,60 @@ export default function InventoryView({ role = "owner" }: { role?: AdminRole }) 
         </div>
       )}
 
-      <div className="inventory-stats">
-        <div className="stat">
-          <span>Referencias activas</span>
-          <b>{summary.activeCount}</b>
-          <small className="neutral">{summary.totalCount} registradas en total</small>
+      <section className="inventory-summary-shell" aria-label="Resumen y valoración de inventario">
+        <div className="inventory-stats">
+          <div className="stat">
+            <span>Referencias activas</span>
+            <b>{summary.activeCount}</b>
+            <small className="neutral">{summary.totalCount} registradas en total</small>
+          </div>
+          <div className="stat">
+            <span>Unidades disponibles</span>
+            <b>{summary.availableUnits.toLocaleString("es-CO")}</b>
+            <small className="neutral">{summary.reservedUnits} reservadas en pedidos</small>
+          </div>
+          <div className="stat">
+            <span>Capital al costo</span>
+            <b>{money(summary.costCapital)}</b>
+            <small className="neutral">Costo unitario vigente</small>
+          </div>
+          <div className="stat">
+            <span>Valor potencial Detal</span>
+            <b>{money(summary.retailPotentialValue)}</b>
+            <small className="neutral">A precio Detal vigente</small>
+          </div>
+          <div className="stat">
+            <span>Valor potencial Mayorista</span>
+            <b>{money(summary.wholesalePotentialValue)}</b>
+            <small className="neutral">A precio Mayorista base</small>
+          </div>
+          <div className="stat">
+            <span>Stock bajo</span>
+            <b>{summary.lowStockCount}</b>
+            <small className={summary.lowStockCount > 0 ? "" : "neutral"}>
+              {summary.lowStockCount > 0 ? "Referencias con ≤ 2 und." : "Sin alertas"}
+            </small>
+          </div>
         </div>
-        <div className="stat">
-          <span>Unidades disponibles</span>
-          <b>{summary.availableUnits.toLocaleString("es-CO")}</b>
-          <small className="neutral">{summary.reservedUnits} reservadas en pedidos</small>
+        <div className="inventory-valuation-strip">
+          <div className="inventory-valuation-profits">
+            <span className="inventory-valuation-item">
+              <span>Utilidad bruta estimada Detal:</span>
+              <b>{money(summary.retailPotentialGrossProfit)}</b>
+            </span>
+            <span className="inventory-valuation-sep" aria-hidden="true">
+              ·
+            </span>
+            <span className="inventory-valuation-item">
+              <span>Utilidad bruta estimada Mayorista:</span>
+              <b>{money(summary.wholesalePotentialGrossProfit)}</b>
+            </span>
+          </div>
+          <p className="inventory-valuation-note">
+            Valores estimados usando unidades disponibles. No representan ventas realizadas.
+          </p>
         </div>
-        <div className="stat">
-          <span>Capital en inventario</span>
-          <b>{money(summary.costCapital)}</b>
-          <small className="neutral">Valorizado a costo unitario</small>
-        </div>
-        <div className="stat">
-          <span>Stock bajo</span>
-          <b>{summary.lowStockCount}</b>
-          <small className={summary.lowStockCount > 0 ? "" : "neutral"}>
-            {summary.lowStockCount > 0 ? "Referencias con ≤ 2 und." : "Sin alertas"}
-          </small>
-        </div>
-      </div>
+      </section>
 
       {/* Filtros y tabla/tarjetas */}
       <section className="inventory-list bi-panel">
@@ -877,6 +912,55 @@ export default function InventoryView({ role = "owner" }: { role?: AdminRole }) 
                     <span>Disponible</span>
                     <strong>{selectedProduct.available} und.</strong>
                   </div>
+                </section>
+
+                <section className="orders-detail-section orders-detail-section--last">
+                  <h3>Origen de existencias</h3>
+                  {(!selectedProduct.lots || selectedProduct.lots.length === 0) &&
+                  (selectedProduct.untrackedLegacyUnits ?? 0) === 0 ? (
+                    <p className="inv-lots-empty">
+                      Sin existencias ni lotes registrados para esta referencia.
+                    </p>
+                  ) : (
+                    <ul className="inv-lots-list">
+                      {(selectedProduct.lots ?? []).map((lot) => (
+                        <li key={lot.id} className="inv-lot-row">
+                          <div className="inv-lot-head">
+                            <strong>{lot.supplierName ?? "Proveedor"}</strong>
+                            <span>
+                              {lot.invoiceNumber ? `Fact. ${lot.invoiceNumber}` : lot.lotCode}
+                            </span>
+                          </div>
+                          <div className="inv-lot-meta">
+                            <span>
+                              {new Date(lot.receivedAt).toLocaleDateString("es-CO", {
+                                year: "numeric",
+                                month: "short",
+                                day: "numeric",
+                              })}
+                            </span>
+                            <span>
+                              Inicial: {lot.initialQuantity} · Restante: {lot.remainingQuantity} ·
+                              Consumida: {lot.consumedQuantity}
+                            </span>
+                            <b>{money(lot.unitCost)}</b>
+                          </div>
+                        </li>
+                      ))}
+                      {(selectedProduct.untrackedLegacyUnits ?? 0) > 0 && (
+                        <li className="inv-lot-row">
+                          <div className="inv-lot-head">
+                            <strong>Existencia anterior sin lote identificado</strong>
+                            <span>Sin proveedor asignado</span>
+                          </div>
+                          <div className="inv-lot-meta">
+                            <span>Inventario previo al control de lotes</span>
+                            <b>{selectedProduct.untrackedLegacyUnits} und.</b>
+                          </div>
+                        </li>
+                      )}
+                    </ul>
+                  )}
                 </section>
 
                 {canWrite && (

@@ -18,6 +18,7 @@ const RPC_ERRORS: Record<string, number> = {
   OBLIGATION_NOT_FOUND: 404,
   OBLIGATION_NOT_CANCELLABLE: 409,
   OBLIGATION_HAS_ACTIVE_PAYMENTS: 409,
+  PURCHASE_HAS_RECEIVED_INVENTORY: 409,
 };
 
 export async function POST(request: Request, context: { params: Promise<{ id: string }> }) {
